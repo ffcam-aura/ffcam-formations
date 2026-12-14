@@ -1,7 +1,7 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
-const serverEnvSchema = {
+export const serverEnvSchema = {
     // SMTP Configuration
     SMTP_HOST: z.string().min(1, "SMTP_HOST is required"),
     SMTP_PORT: z.coerce.number().int().positive(),
@@ -20,9 +20,10 @@ const serverEnvSchema = {
     // Environment
     VERCEL_ENV: z.enum(["development", "preview", "production"]).default("development"),
 
-    // CRON Security - required in production for secure CRON endpoints
-    // Recommended: at least 32 characters for security (validated at runtime)
-    CRON_SECRET: z.string().optional(),
+    // Seule protection de /api/sync et /api/notifications/send (Vercel Cron
+    // l'envoie en Bearer). Absent en preview : les crons y répondent 401.
+    // Générer avec : openssl rand -base64 48
+    CRON_SECRET: z.string().min(32, "CRON_SECRET must be at least 32 characters").optional(),
 
     // Healthcheck (dead man's switch) - ping URL from healthchecks.io or similar
     HEALTHCHECK_SYNC_URL: z.string().url().optional(),
