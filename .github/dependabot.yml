@@ -31,6 +31,14 @@ updates:
       # Un seul PR par lot pour limiter la charge de revue. Les majeures sont
       # exclues des groupes : mélangées, elles donnent un PR trop gros pour être
       # relu et qui échoue en bloc. Elles arrivent donc une par une.
+      #
+      # Le client Prisma (dependencies) et le CLI (devDependencies) doivent
+      # rester à la même version : un seul PR pour les deux. Ce groupe doit
+      # précéder les autres, une dépendance allant dans le premier qui la couvre.
+      prisma:
+        applies-to: version-updates
+        patterns: ["prisma", "@prisma/*"]
+        update-types: [minor, patch]
       production-patch-minor:
         applies-to: version-updates
         dependency-type: production
