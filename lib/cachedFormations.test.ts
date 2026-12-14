@@ -10,7 +10,9 @@ const getAllFormations = vi.fn();
 const getFormationByReference = vi.fn();
 const getLastSync = vi.fn();
 vi.mock('@/services/formation/formations.service', () => ({
-  FormationService: vi.fn(() => ({ getAllFormations, getFormationByReference, getLastSync })),
+  FormationService: vi.fn(function () {
+    return { getAllFormations, getFormationByReference, getLastSync };
+  }),
 }));
 vi.mock('@/repositories/FormationRepository', () => ({ FormationRepository: vi.fn() }));
 
