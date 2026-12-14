@@ -1,7 +1,6 @@
 import { NotificationRepository } from "@/repositories/NotificationRepository";
 import { Formation } from "@/types/formation";
-import { UserService } from "@/services/user/users.service";
-import { UserRepository } from "@/repositories/UserRepository";
+import type { UserService } from "@/services/user/users.service";
 import { filterFormationsByRegions } from "@/lib/regions";
 import { filterFormationsByNiveaux } from "@/lib/niveaux";
 import { logger } from "@/lib/logger";
@@ -12,10 +11,8 @@ import {
   extractUniqueDisciplines
 } from "./notificationLogic";
 
-// Ces instances globales seront progressivement supprimées
-// Gardées temporairement pour la compatibilité
-const userRepository = new UserRepository();
-const userService = new UserService(userRepository);
+/** Seule capacité du service utilisateur dont l'envoi des alertes a besoin. */
+export type UsersToNotifyProvider = Pick<UserService, 'getUsersToNotifyForDiscipline'>;
 
 export interface UserNotificationData {
     email: string;
@@ -23,22 +20,13 @@ export interface UserNotificationData {
   }
   
   export class NotificationProcessor {
-    private actualUserService: UserService;
     private dateProvider: () => Date;
 
     constructor(
       private notificationRepo: NotificationRepository,
-      userServiceOrType: UserService | typeof UserService,
+      private userService: UsersToNotifyProvider,
       dateProvider?: () => Date
     ) {
-      // Support pour l'ancien et le nouveau pattern
-      if (userServiceOrType === UserService || typeof userServiceOrType === 'function') {
-        // Ancien pattern avec typeof UserService
-        this.actualUserService = userService; // Utilise la variable globale
-      } else {
-        // Nouveau pattern avec instance
-        this.actualUserService = userServiceOrType as UserService;
-      }
       this.dateProvider = dateProvider || (() => new Date());
     }
   
@@ -73,7 +61,7 @@ export interface UserNotificationData {
       // Une erreur sur une discipline ou un abonné est journalisée sans bloquer les autres envois
       let usersToNotify: Awaited<ReturnType<UserService['getUsersToNotifyForDiscipline']>>;
       try {
-        usersToNotify = await this.actualUserService.getUsersToNotifyForDiscipline(discipline);
+        usersToNotify = await this.userService.getUsersToNotifyForDiscipline(discipline);
       } catch (error) {
         logger.error('Notifications : abonnés illisibles, discipline ignorée', error as Error, { discipline });
         return;

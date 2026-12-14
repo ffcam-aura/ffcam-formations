@@ -10,8 +10,6 @@ export interface IUserRepository {
     findNotificationPreferences(userId: string): Promise<string[]>;
     findNotificationFilters(userId: string): Promise<{ regions: string[]; niveaux: string[] }>;
     savePreferences(userId: string, email: string, disciplines: string[], filters?: NotificationFilters): Promise<void>;
-    countNotificationPreferences(userId: string, discipline: string): Promise<number>;
-    updateLastNotified(userId: string, discipline: string): Promise<void>;
     findUsersToNotify(discipline: string): Promise<Array<{ user_id: string; email: string; regions: string[]; niveaux: string[] }>>;
 }
 
@@ -101,36 +99,6 @@ export class UserRepository implements IUserRepository {
                     data: disciplineIds.map(discipline_id => ({ user_preference_id: userPref.id, discipline_id, enabled: true })),
                     skipDuplicates: true
                 });
-            }
-        });
-    }
-
-    async countNotificationPreferences(userId: string, discipline: string): Promise<number> {
-        return await prisma.user_notification_preferences.count({
-            where: {
-                user_preferences: {
-                    user_id: userId
-                },
-                disciplines: {
-                    nom: discipline
-                },
-                enabled: true
-            }
-        });
-    }
-
-    async updateLastNotified(userId: string, discipline: string): Promise<void> {
-        await prisma.user_notification_preferences.updateMany({
-            where: {
-                user_preferences: {
-                    user_id: userId
-                },
-                disciplines: {
-                    nom: discipline
-                }
-            },
-            data: {
-                last_notified_at: new Date()
             }
         });
     }

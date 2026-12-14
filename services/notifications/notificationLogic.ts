@@ -52,37 +52,6 @@ export const filterFormationsSince = (
   );
 
 /**
- * Groupe les formations par utilisateur
- */
-export interface UserFormationData {
-  userId: string;
-  email: string;
-  formations: Formation[];
-}
-
-export interface UserNotificationMap {
-  email: string;
-  formations: Formation[];
-}
-
-export const groupFormationsByUser = (
-  userFormations: UserFormationData[]
-): Map<string, UserNotificationMap> => {
-  const map = new Map<string, UserNotificationMap>();
-
-  for (const { userId, email, formations } of userFormations) {
-    if (!map.has(userId)) {
-      map.set(userId, { email, formations: [] });
-    }
-
-    const userData = map.get(userId)!;
-    userData.formations.push(...formations);
-  }
-
-  return map;
-};
-
-/**
  * Extrait les disciplines uniques d'une liste de formations
  */
 export const extractUniqueDisciplines = (formations: Formation[]): string[] => {

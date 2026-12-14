@@ -1,9 +1,8 @@
 import { NotificationRepository } from "@/repositories/NotificationRepository";
 import { EmailTemplateRenderer } from "./emailTemplate.service";
 import { EmailService } from "@/services/email/email.service";
-import { UserService } from "@/services/user/users.service";
 import { Formation } from "@/types/formation";
-import { NotificationProcessor, UserNotificationData } from "./notificationProcessor.service";
+import { NotificationProcessor, UserNotificationData, UsersToNotifyProvider } from "./notificationProcessor.service";
 import { logger } from "@/lib/logger";
 
 export interface NotificationResult {
@@ -32,7 +31,7 @@ export class NotificationService {
     private notificationRepo: NotificationRepository,
     private emailRenderer: EmailTemplateRenderer,
     private emailService: typeof EmailService,
-    private userService: typeof UserService
+    private userService: UsersToNotifyProvider
   ) {}
 
   async notifyBatchNewFormations(formations: Formation[]): Promise<NotificationResult[]> {

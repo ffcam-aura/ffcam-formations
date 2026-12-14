@@ -30,25 +30,6 @@ export class UserService {
         }
     }
 
-    async shouldNotifyForDiscipline(userId: string, discipline: string): Promise<boolean> {
-        try {
-            const count = await this.userRepository.countNotificationPreferences(userId, discipline);
-            return count > 0;
-        } catch (error) {
-            logger.error('Error checking notification status', error as Error, { userId, discipline });
-            throw error;
-        }
-    }
-
-    async updateLastNotified(userId: string, discipline: string): Promise<void> {
-        try {
-            await this.userRepository.updateLastNotified(userId, discipline);
-        } catch (error) {
-            logger.error('Error updating last notified timestamp', error as Error, { userId, discipline });
-            throw error;
-        }
-    }
-
     async getUsersToNotifyForDiscipline(discipline: string): Promise<Array<{userId: string, email: string, regions: string[], niveaux: string[]}>> {
         try {
             const users = await this.userRepository.findUsersToNotify(discipline);

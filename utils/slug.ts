@@ -79,10 +79,3 @@ export function getFormationUrl(formation: Formation): string {
   const slug = generateFormationSlug(formation);
   return `/formation/${slug}`;
 }
-
-/**
- * Vérifie si un slug est valide
- */
-export function isValidFormationSlug(slug: string): boolean {
-  return extractReferenceFromSlug(slug) !== null;
-}

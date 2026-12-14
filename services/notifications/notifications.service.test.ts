@@ -6,9 +6,6 @@ import { makeFormation } from '@/test/factories';
 
 // Mock des dépendances
 vi.mock('@/repositories/NotificationRepository');
-vi.mock('./emailTemplateRenderer.service');
-vi.mock('./email.service');
-vi.mock('./users.service');
 vi.mock('./notificationProcessor.service');
 
 describe('NotificationService', () => {
