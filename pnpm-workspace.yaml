@@ -2,9 +2,16 @@
 # Ils vivaient dans le champ "pnpm" de package.json, que pnpm 11 ne lit plus :
 # les overrides de sécurité y seraient ignorés sans erreur.
 
+# Les paquets publiés depuis moins de 7 jours (en minutes) ne sont pas
+# résolus : laisse le temps de détecter une version compromise avant qu'elle
+# n'entre dans le lockfile.
+minimumReleaseAge: 10080
+
 overrides:
-  "@types/react": "19.3.0"
-  "@types/react-dom": "19.3.0"
+  # Les types React suivent la version de package.json ("$") : Dependabot ne
+  # met à jour que package.json, une version en dur ici divergerait.
+  "@types/react": "$@types/react"
+  "@types/react-dom": "$@types/react-dom"
   "next>postcss": "^8.5.28"
   "@sentry/nextjs>rollup": "^3.30.0"
   "terser-webpack-plugin>serialize-javascript": "^7.0.3"
