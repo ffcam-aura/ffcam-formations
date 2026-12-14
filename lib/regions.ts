@@ -47,6 +47,15 @@ export const COMITE_TOOLTIP =
 // la région est toujours en positions 12-13.
 const REFERENCE_PATTERN = /^\d{4}[A-Z0-9*]{7}(\d{2})\d{3}$/;
 
+/**
+ * Référence au format FFCAM, telle que lue sur la page (sans normalisation) : le sync
+ * n'importe que celles-là. Une référence vide ou d'un autre format signale un changement
+ * de la page source, et l'importer créerait une ligne fantôme.
+ */
+export function isValidReference(reference: string | null | undefined): boolean {
+  return !!reference && REFERENCE_PATTERN.test(reference);
+}
+
 const warnedReferences = new Set<string>();
 
 /** Une seule alerte par référence, et seulement côté serveur (sync, notifications). */

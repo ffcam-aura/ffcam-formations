@@ -3,8 +3,6 @@ import { IFormationRepository } from "@/repositories/FormationRepository";
 import { logger } from "@/lib/logger";
 
 export class FormationService {
-    private static readonly BATCH_SIZE = 50;
-
     constructor(private formationRepository: IFormationRepository) {}
 
     /**
@@ -24,20 +22,16 @@ export class FormationService {
     }
 
     /**
-     * Met à jour ou crée un lot de formations
+     * Met à jour ou crée un lot de formations (le repository découpe lui-même en lots)
      */
     async upsertFormations(formations: Formation[]): Promise<void> {
         try {
-            // Traiter les formations par lots pour éviter les timeouts
-            for (let i = 0; i < formations.length; i += FormationService.BATCH_SIZE) {
-                const batch = formations.slice(i, i + FormationService.BATCH_SIZE);
-                const formationsWithParsedDates = batch.map(formation => ({
-                    ...formation,
-                    dates: formation.dates.map(date => this.parseDate(date).toISOString())
-                }));
+            const formationsWithParsedDates = formations.map(formation => ({
+                ...formation,
+                dates: formation.dates.map(date => this.parseDate(date).toISOString())
+            }));
 
-                await this.formationRepository.upsertFormations(formationsWithParsedDates);
-            }
+            await this.formationRepository.upsertFormations(formationsWithParsedDates);
         } catch (error) {
             logger.error('Error upserting formations batch', error as Error, { batchSize: formations.length });
             throw error;
@@ -118,83 +112,6 @@ export class FormationService {
             return await this.formationRepository.findRecentFormations(hours);
         } catch (error) {
             logger.error('Error getting recent formations', error as Error, { hours });
-            throw error;
-        }
-    }
-
-    /**
-     * Vérifie si une formation existe déjà
-     */
-    async isFormationExists(reference: string): Promise<boolean> {
-        try {
-            const formation = await this.getFormationByReference(reference);
-            return formation !== null;
-        } catch (error) {
-            logger.error('Error checking formation existence', error as Error, { reference });
-            throw error;
-        }
-    }
-
-    /**
-     * Récupère les formations ayant des places disponibles
-     */
-    async getAvailableFormations(): Promise<Formation[]> {
-        try {
-            const allFormations = await this.getAllFormations();
-            return allFormations.filter(f => 
-                f.placesRestantes !== null && 
-                f.placesRestantes > 0 &&
-                f.dates.some(date => new Date(date) > new Date())
-            );
-        } catch (error) {
-            logger.error('Error getting available formations', error as Error);
-            throw error;
-        }
-    }
-
-    /**
-     * Récupère les formations par discipline
-     */
-    async getFormationsByDiscipline(discipline: string): Promise<Formation[]> {
-        try {
-            const allFormations = await this.getAllFormations();
-            return allFormations.filter(f => f.discipline === discipline);
-        } catch (error) {
-            logger.error('Error getting formations for discipline', error as Error, { discipline });
-            throw error;
-        }
-    }
-
-    /**
-     * Récupère les formations par lieu
-     */
-    async getFormationsByLocation(location: string): Promise<Formation[]> {
-        try {
-            const allFormations = await this.getAllFormations();
-            return allFormations.filter(f => f.lieu === location);
-        } catch (error) {
-            logger.error('Error getting formations for location', error as Error, { location });
-            throw error;
-        }
-    }
-
-    /**
-     * Récupère les formations dans une plage de dates
-     */
-    async getFormationsByDateRange(startDate: Date, endDate: Date): Promise<Formation[]> {
-        try {
-            const allFormations = await this.getAllFormations();
-            return allFormations.filter(f => 
-                f.dates.some(date => {
-                    const formationDate = new Date(date);
-                    return formationDate >= startDate && formationDate <= endDate;
-                })
-            );
-        } catch (error) {
-            logger.error('Error getting formations by date range', error as Error, {
-                startDate: startDate.toISOString(),
-                endDate: endDate.toISOString()
-            });
             throw error;
         }
     }
