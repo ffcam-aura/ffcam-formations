@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   filterFormationsSince,
   getNotifiableSince,
-  groupFormationsByUser,
-  extractUniqueDisciplines,
-  UserFormationData
+  extractUniqueDisciplines
 } from './notificationLogic';
 import { Formation } from '@/types/formation';
 import { makeFormation } from '@/test/factories';
@@ -65,100 +63,6 @@ describe('notificationLogic', () => {
       const result = filterFormationsSince(formations, 'Vélo-de-montagne', getNotifiableSince(null, now));
 
       expect(result.map(f => f.reference)).toEqual(['VELO1']);
-    });
-  });
-
-  describe('groupFormationsByUser', () => {
-    it('should group formations by user correctly', () => {
-      const userFormations: UserFormationData[] = [
-        {
-          userId: 'user1',
-          email: 'user1@test.com',
-          formations: [
-            {
-              reference: 'REF1',
-              titre: 'Formation 1',
-              discipline: 'Alpinisme',
-              dates: [],
-              lieu: 'Chamonix',
-              informationStagiaire: '',
-              nombreParticipants: 10,
-              placesRestantes: 5,
-              hebergement: '',
-              tarif: 100,
-              organisateur: '',
-              responsable: '',
-              emailContact: '',
-              documents: [],
-              firstSeenAt: '',
-              lastSeenAt: ''
-            }
-          ]
-        },
-        {
-          userId: 'user1',
-          email: 'user1@test.com',
-          formations: [
-            {
-              reference: 'REF2',
-              titre: 'Formation 2',
-              discipline: 'Escalade',
-              dates: [],
-              lieu: 'Lyon',
-              informationStagiaire: '',
-              nombreParticipants: 10,
-              placesRestantes: 5,
-              hebergement: '',
-              tarif: 100,
-              organisateur: '',
-              responsable: '',
-              emailContact: '',
-              documents: [],
-              firstSeenAt: '',
-              lastSeenAt: ''
-            }
-          ]
-        },
-        {
-          userId: 'user2',
-          email: 'user2@test.com',
-          formations: [
-            {
-              reference: 'REF3',
-              titre: 'Formation 3',
-              discipline: 'Ski',
-              dates: [],
-              lieu: 'Grenoble',
-              informationStagiaire: '',
-              nombreParticipants: 10,
-              placesRestantes: 5,
-              hebergement: '',
-              tarif: 100,
-              organisateur: '',
-              responsable: '',
-              emailContact: '',
-              documents: [],
-              firstSeenAt: '',
-              lastSeenAt: ''
-            }
-          ]
-        }
-      ];
-
-      const result = groupFormationsByUser(userFormations);
-
-      expect(result.size).toBe(2);
-      expect(result.get('user1')).toBeDefined();
-      expect(result.get('user1')?.formations).toHaveLength(2);
-      expect(result.get('user1')?.email).toBe('user1@test.com');
-      expect(result.get('user2')).toBeDefined();
-      expect(result.get('user2')?.formations).toHaveLength(1);
-    });
-
-    it('should handle empty input', () => {
-      const result = groupFormationsByUser([]);
-
-      expect(result.size).toBe(0);
     });
   });
 

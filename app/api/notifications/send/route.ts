@@ -6,8 +6,10 @@ import { FormationService } from "@/services/formation/formations.service";
 import { NotificationService, summarizeNotificationResults } from "@/services/notifications/notifications.service";
 import { UserService } from "@/services/user/users.service";
 import { FormationRepository } from "@/repositories/FormationRepository";
+import { UserRepository } from "@/repositories/UserRepository";
 import { logger } from "@/lib/logger";
 import { validateCronSecret, unauthorizedResponse } from "@/lib/auth";
+import { escapeHtml } from "@/lib/html";
 import { env } from "@/env";
 
 const formationRepository = new FormationRepository();
@@ -25,7 +27,7 @@ export async function GET(request: Request) {
     notificationRepo,
     emailRenderer,
     EmailService,
-    UserService
+    new UserService(new UserRepository())
   );
 
   try {
@@ -87,9 +89,6 @@ interface NotificationStats {
   formationsSent: number;
   usersInError: number;
 }
-
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 async function sendHealthcheckEmail(stats: NotificationStats): Promise<void> {
   const healthcheckEmail = env.HEALTHCHECK_NOTIFICATIONS_EMAIL;

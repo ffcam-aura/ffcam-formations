@@ -12,18 +12,29 @@ overrides:
   # met à jour que package.json, une version en dur ici divergerait.
   "@types/react": "$@types/react"
   "@types/react-dom": "$@types/react-dom"
+
+  # Correctifs de sécurité forcés sur des dépendances indirectes. Chacun dit
+  # quand le retirer ; vérifier alors avec `pnpm why <paquet>` puis `pnpm audit`.
+
+  # next 15 embarque postcss 8.4.x : à retirer avec Next 16.5 (postcss >= 8.5.23).
   "next>postcss": "^8.5.28"
+  # Les trois lignes Sentry : à retirer avec Sentry 10 ou plus (Sentry 11 exige
+  # rollup 4, ces versions forcées feraient échouer la montée).
   "@sentry/nextjs>rollup": "^3.30.0"
-  "terser-webpack-plugin>serialize-javascript": "^7.0.3"
   "@sentry/bundler-plugin-core>unplugin": "1.16.1"
   "@sentry/webpack-plugin>unplugin": "1.16.1"
+  # brace-expansion est présent en trois lignes majeures (1.x via eslint 8,
+  # 2.x, 5.x via @vitest/coverage-v8), chacune avec son correctif.
+  # À revoir après ESLint 9 et Vitest 4.
+  "brace-expansion@<1.1.21": "1.1.21"
   "brace-expansion@>=2.0.0 <2.1.7": "2.1.7"
+  "brace-expansion@>=4.0.0 <5.0.12": "5.0.12"
+  # Tiré par magicast (prisma, @vitest/coverage-v8). À revoir après Vitest 4.
   "source-map-js@<1.2.2": "1.2.2"
 
+# Seuls ces paquets peuvent lancer leurs scripts d'installation.
 onlyBuiltDependencies:
   - "@prisma/client"
   - "@prisma/engines"
   - prisma
   - esbuild
-  - sharp
-  - "@clerk/shared"

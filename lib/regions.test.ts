@@ -8,7 +8,22 @@ import {
   isKnownRegionCode,
   getOrganisateurRegions,
   filterOrganisateursByRegions,
+  isValidReference,
 } from './regions';
+
+describe('isValidReference', () => {
+  it.each([['2027FCCOPPE84712'], ['2027ESVFCI227701'], ['2027ES**PPE84701']])('accepte %s', reference => {
+    expect(isValidReference(reference)).toBe(true);
+  });
+
+  // Libellé « Référence du stage » renommé sur la page FFCAM : extractText renvoie ''.
+  it.each([[''], ['REF-001'], ['2027FCCOPPE8471'], [' 2027FCCOPPE84712'], ['2027fccoppe84712'], [null], [undefined]])(
+    'refuse %s',
+    reference => {
+      expect(isValidReference(reference)).toBe(false);
+    }
+  );
+});
 
 describe('getRegionCodeFromReference', () => {
   it.each([

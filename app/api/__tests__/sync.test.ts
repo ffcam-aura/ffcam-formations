@@ -71,8 +71,9 @@ describe('GET /api/sync', () => {
       formations: [],
       succeeded: 0,
       errors: [],
+      rejected: [],
       duration: 1,
-      stats: { total: 0, synchronized: 0, errors: 0, duration: '1s' }
+      stats: { total: 0, synchronized: 0, errors: 0, rejected: 0, duration: '1s' }
     });
     vi.mocked(SyncService.pingHealthcheck).mockResolvedValue(undefined);
 
@@ -89,7 +90,8 @@ describe('GET /api/sync', () => {
     expect(response.status).toBe(200);
     expect(data.success).toBe(true);
     expect(SyncService.synchronize).toHaveBeenCalled();
-    expect(SyncService.pingHealthcheck).toHaveBeenCalledWith(true, expect.any(String));
+    expect(SyncService.pingHealthcheck).toHaveBeenCalledWith(true, expect.stringMatching(/^✅/));
+    expect(SyncService.sendPartialErrorReport).not.toHaveBeenCalled();
     expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith('formations');
   });
 
@@ -98,8 +100,9 @@ describe('GET /api/sync', () => {
       formations: [{ reference: 'F1' }, { reference: 'F2' }],
       succeeded: 1,
       errors: [{ reference: 'F2', error: 'Parse error' }],
+      rejected: [],
       duration: 1,
-      stats: { total: 2, synchronized: 1, errors: 1, duration: '1s' }
+      stats: { total: 2, synchronized: 1, errors: 1, rejected: 0, duration: '1s' }
     };
 
     // @ts-expect-error - Partial mock for testing
@@ -122,6 +125,29 @@ describe('GET /api/sync', () => {
     expect(SyncService.sendPartialErrorReport).toHaveBeenCalledWith(syncResult);
   });
 
+  it('signale les formations écartées : compte rendu par email et healthcheck en ⚠️', async () => {
+    const syncResult = {
+      formations: [],
+      succeeded: 2,
+      errors: [],
+      rejected: [{ reference: '', titre: 'Stage sans référence' }, { reference: 'REF-001', titre: 'Autre' }],
+      duration: 1,
+      stats: { total: 2, synchronized: 2, errors: 0, rejected: 2, duration: '1s' }
+    };
+    vi.mocked(SyncService.synchronize).mockResolvedValue(syncResult);
+
+    const response = await GET(new Request('http://localhost/api/sync', {
+      headers: { 'Authorization': `Bearer ${TEST_SECRET}` }
+    }));
+
+    expect(response.status).toBe(200);
+    expect(SyncService.sendPartialErrorReport).toHaveBeenCalledWith(syncResult);
+    const message = vi.mocked(SyncService.pingHealthcheck).mock.calls[0][1];
+    expect(message).toMatch(/^⚠️/);
+    expect(message).toContain('2 formation(s) écartée(s)');
+    expect(message).toContain('(vide), REF-001');
+  });
+
   it('should return failure and send error report on sync error', async () => {
     const error = new Error('Sync failed');
     vi.mocked(SyncService.synchronize).mockRejectedValue(error);
@@ -138,8 +164,9 @@ describe('GET /api/sync', () => {
     const response = await GET(request);
     const data = await response.json();
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(500);
     expect(data.success).toBe(false);
+    expect(data.error).toBe('Sync failed');
     expect(SyncService.sendErrorReport).toHaveBeenCalledWith(error);
     expect(SyncService.pingHealthcheck).toHaveBeenCalledWith(false, 'Sync failed');
     expect(vi.mocked(revalidateTag)).not.toHaveBeenCalled();

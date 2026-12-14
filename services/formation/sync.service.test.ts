@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const { upsertFormations, upsertFormation, countFormationsSeenInLastSync } = vi.hoisted(() => ({
+  upsertFormations: vi.fn(),
+  upsertFormation: vi.fn(),
+  countFormationsSeenInLastSync: vi.fn(),
+}));
+
 // Mock dependencies before imports
 vi.mock('@/lib/scraper', () => ({
   FFCAMScraper: {
@@ -21,19 +27,20 @@ vi.mock('@/env', () => ({
 }));
 
 vi.mock('@/repositories/FormationRepository', () => ({
-  FormationRepository: vi.fn().mockImplementation(() => ({
-    upsertFormations: vi.fn(),
-    upsertFormation: vi.fn(),
-    getLastSync: vi.fn(),
-  })),
+  FormationRepository: class {},
+}));
+
+vi.mock('@/repositories/SyncRepository', () => ({
+  SyncRepository: class {
+    countFormationsSeenInLastSync = countFormationsSeenInLastSync;
+  },
 }));
 
 vi.mock('@/services/formation/formations.service', () => ({
-  FormationService: vi.fn().mockImplementation(() => ({
-    upsertFormations: vi.fn(),
-    upsertFormation: vi.fn(),
-    getLastSync: vi.fn(),
-  })),
+  FormationService: class {
+    upsertFormations = upsertFormations;
+    upsertFormation = upsertFormation;
+  },
 }));
 
 vi.mock('@/lib/logger', () => ({
@@ -52,6 +59,9 @@ import { SyncService } from './sync.service';
 import { FFCAMScraper } from '@/lib/scraper';
 import { EmailService } from '@/services/email/email.service';
 import { Formation } from '@/types/formation';
+
+/** Référence au format FFCAM (comité 84), numérotée pour rester unique. */
+const ref = (n: number) => `2027ALPIINI84${String(n).padStart(3, '0')}`;
 
 const createMockFormation = (reference: string): Formation => ({
   reference,
@@ -72,38 +82,51 @@ const createMockFormation = (reference: string): Formation => ({
   lastSeenAt: new Date().toISOString(),
 });
 
+const createMockFormations = (count: number) =>
+  Array.from({ length: count }, (_, i) => createMockFormation(ref(i + 1)));
+
+const emptyResult = () => ({
+  formations: [],
+  succeeded: 0,
+  errors: [],
+  rejected: [],
+  duration: 1,
+  stats: { total: 0, synchronized: 0, errors: 0, rejected: 0, duration: '1s' },
+});
+
 describe('SyncService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetch.mockReset();
+    upsertFormations.mockReset().mockResolvedValue(undefined);
+    upsertFormation.mockReset().mockResolvedValue(undefined);
+    countFormationsSeenInLastSync.mockReset().mockResolvedValue(0);
   });
 
   describe('synchronize', () => {
     it('should scrape formations and return sync result', async () => {
-      const mockFormations = [
-        createMockFormation('F1'),
-        createMockFormation('F2'),
-      ];
+      const mockFormations = [createMockFormation(ref(1)), createMockFormation(ref(2))];
 
       vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(mockFormations);
 
       const result = await SyncService.synchronize();
 
       expect(FFCAMScraper.scrapeFormations).toHaveBeenCalled();
+      expect(upsertFormations).toHaveBeenCalledWith(mockFormations);
       expect(result.formations).toEqual(mockFormations);
       expect(result.succeeded).toBe(2);
       expect(result.errors).toEqual([]);
+      expect(result.rejected).toEqual([]);
       expect(result.stats.total).toBe(2);
     });
 
-    it('should handle empty formation list', async () => {
+    it("lève une erreur sans rien importer quand la page ne contient aucune formation", async () => {
+      // Page de maintenance servie en HTTP 200 ou structure modifiée : le sélecteur ne trouve rien
       vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue([]);
 
-      const result = await SyncService.synchronize();
-
-      expect(result.formations).toEqual([]);
-      expect(result.succeeded).toBe(0);
-      expect(result.stats.total).toBe(0);
+      await expect(SyncService.synchronize()).rejects.toThrow(/aucune formation valide/);
+      expect(upsertFormations).not.toHaveBeenCalled();
+      expect(upsertFormation).not.toHaveBeenCalled();
     });
 
     it('should propagate scraper errors', async () => {
@@ -114,12 +137,105 @@ describe('SyncService', () => {
     });
 
     it('should track duration', async () => {
-      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue([]);
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue([createMockFormation(ref(1))]);
 
       const result = await SyncService.synchronize();
 
       expect(result.duration).toBeGreaterThanOrEqual(0);
       expect(result.stats.duration).toMatch(/^\d+\.\d{2}s$/);
+    });
+  });
+
+  describe('synchronize : garde-fou', () => {
+    it("écarte et liste les formations dont la référence est illisible, importe les autres", async () => {
+      const valides = createMockFormations(3);
+      const sansReference = { ...createMockFormation(''), titre: 'Stage sans référence' };
+      const autreFormat = createMockFormation('REF-001');
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue([valides[0], sansReference, valides[1], autreFormat, valides[2]]);
+
+      const result = await SyncService.synchronize();
+
+      expect(upsertFormations).toHaveBeenCalledWith(valides);
+      expect(result.formations).toEqual(valides);
+      expect(result.succeeded).toBe(3);
+      expect(result.rejected).toEqual([
+        { reference: '', titre: 'Stage sans référence' },
+        { reference: 'REF-001', titre: 'Formation REF-001' },
+      ]);
+      expect(result.stats.rejected).toBe(2);
+    });
+
+    it("lève une erreur quand aucune référence n'est lisible (format changé côté FFCAM)", async () => {
+      // Sans garde, les formations se fondraient toutes dans une seule ligne de référence ''
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue([createMockFormation(''), createMockFormation('')]);
+
+      await expect(SyncService.synchronize()).rejects.toThrow(/aucune formation valide.*2 élément\(s\) écarté\(s\)/);
+      expect(upsertFormations).not.toHaveBeenCalled();
+    });
+
+    it('lève une erreur sans rien importer sous la moitié du sync précédent', async () => {
+      countFormationsSeenInLastSync.mockResolvedValue(267);
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(createMockFormations(133));
+
+      await expect(SyncService.synchronize()).rejects.toThrow(/133 formation\(s\) valide\(s\) contre 267/);
+      expect(upsertFormations).not.toHaveBeenCalled();
+    });
+
+    it('importe normalement à partir de la moitié du sync précédent', async () => {
+      countFormationsSeenInLastSync.mockResolvedValue(266);
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(createMockFormations(133));
+
+      const result = await SyncService.synchronize();
+
+      expect(result.succeeded).toBe(133);
+    });
+
+    it('lit le volume du sync précédent avant tout import', async () => {
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(createMockFormations(2));
+
+      await SyncService.synchronize();
+
+      expect(countFormationsSeenInLastSync.mock.invocationCallOrder[0])
+        .toBeLessThan(upsertFormations.mock.invocationCallOrder[0]);
+    });
+
+    it('sans sync précédent, seule la page vide est refusée', async () => {
+      countFormationsSeenInLastSync.mockResolvedValue(0);
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(createMockFormations(1));
+
+      const result = await SyncService.synchronize();
+
+      expect(result.succeeded).toBe(1);
+    });
+  });
+
+  describe('synchronize : repli formation par formation', () => {
+    it("après l'échec d'un lot, réessaie chaque formation et ne compte en erreur que celles qui échouent", async () => {
+      const formations = createMockFormations(4);
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(formations);
+      upsertFormations.mockRejectedValue(new Error('transaction annulée'));
+      upsertFormation.mockImplementation(async (formation: Formation) => {
+        if (formation.reference === ref(3)) throw new Error('valeur trop longue');
+      });
+
+      const result = await SyncService.synchronize();
+
+      expect(upsertFormation).toHaveBeenCalledTimes(4);
+      expect(result.succeeded).toBe(3);
+      expect(result.errors).toEqual([{ reference: ref(3), error: 'valeur trop longue' }]);
+    });
+
+    it("n'applique le repli qu'au lot en échec", async () => {
+      const formations = createMockFormations(60); // lots de 50 et 10
+      vi.mocked(FFCAMScraper.scrapeFormations).mockResolvedValue(formations);
+      upsertFormations.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('transaction annulée'));
+
+      const result = await SyncService.synchronize();
+
+      expect(upsertFormations).toHaveBeenCalledTimes(2);
+      expect(upsertFormation).toHaveBeenCalledTimes(10);
+      expect(result.succeeded).toBe(60);
+      expect(result.errors).toEqual([]);
     });
   });
 
@@ -136,19 +252,6 @@ describe('SyncService', () => {
       });
     });
 
-    it('should include formation stats in error report', async () => {
-      vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
-      const formations = [createMockFormation('F1')];
-
-      await SyncService.sendErrorReport(new Error('Error'), formations, 1);
-
-      expect(EmailService.sendEmail).toHaveBeenCalledWith({
-        to: 'admin@test.com',
-        subject: expect.any(String),
-        html: expect.stringContaining('Formations récupérées : 1'),
-      });
-    });
-
     it('should handle non-Error objects', async () => {
       vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
 
@@ -160,19 +263,21 @@ describe('SyncService', () => {
         html: expect.stringContaining('String error'),
       });
     });
+
+    it("échappe le HTML du message d'erreur", async () => {
+      vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
+
+      await SyncService.sendErrorReport(new Error('Référence <b>x</b> & "y"'));
+
+      const { html } = vi.mocked(EmailService.sendEmail).mock.calls[0][0];
+      expect(html).toContain('Référence &lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;');
+      expect(html).not.toContain('<b>x</b>');
+    });
   });
 
   describe('sendPartialErrorReport', () => {
     it('should not send email when no errors', async () => {
-      const syncResult = {
-        formations: [],
-        succeeded: 0,
-        errors: [],
-        duration: 1,
-        stats: { total: 0, synchronized: 0, errors: 0, duration: '1s' },
-      };
-
-      await SyncService.sendPartialErrorReport(syncResult);
+      await SyncService.sendPartialErrorReport(emptyResult());
 
       expect(EmailService.sendEmail).not.toHaveBeenCalled();
     });
@@ -181,11 +286,12 @@ describe('SyncService', () => {
       vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
 
       const syncResult = {
+        ...emptyResult(),
         formations: [createMockFormation('F1'), createMockFormation('F2')],
         succeeded: 1,
         errors: [{ reference: 'F2', error: 'Parse error' }],
         duration: 2.5,
-        stats: { total: 2, synchronized: 1, errors: 1, duration: '2.50s' },
+        stats: { total: 2, synchronized: 1, errors: 1, rejected: 0, duration: '2.50s' },
       };
 
       await SyncService.sendPartialErrorReport(syncResult);
@@ -201,14 +307,12 @@ describe('SyncService', () => {
       vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
 
       const syncResult = {
-        formations: [],
-        succeeded: 0,
+        ...emptyResult(),
         errors: [
           { reference: 'F1', error: 'Error 1' },
           { reference: 'F2', error: 'Error 2' },
         ],
-        duration: 1,
-        stats: { total: 2, synchronized: 0, errors: 2, duration: '1s' },
+        stats: { total: 2, synchronized: 0, errors: 2, rejected: 0, duration: '1s' },
       };
 
       await SyncService.sendPartialErrorReport(syncResult);
@@ -218,6 +322,38 @@ describe('SyncService', () => {
       expect(emailCall.html).toContain('F2');
       expect(emailCall.html).toContain('Error 1');
       expect(emailCall.html).toContain('Error 2');
+    });
+
+    it('liste les formations écartées, même sans erreur d\'import', async () => {
+      vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
+
+      await SyncService.sendPartialErrorReport({
+        ...emptyResult(),
+        rejected: [{ reference: '', titre: 'Stage sans référence' }, { reference: 'REF-001', titre: 'Autre' }],
+      });
+
+      const { subject, html } = vi.mocked(EmailService.sendEmail).mock.calls[0][0];
+      expect(subject).toBe('[FFCAM] ⚠️ Sync terminé avec 2 formation(s) écartée(s)');
+      expect(html).toContain('(référence vide)');
+      expect(html).toContain('Stage sans référence');
+      expect(html).toContain('REF-001');
+    });
+
+    it('échappe le HTML des références, titres et messages', async () => {
+      vi.mocked(EmailService.sendEmail).mockResolvedValue(undefined);
+
+      await SyncService.sendPartialErrorReport({
+        ...emptyResult(),
+        errors: [{ reference: '<i>F1</i>', error: 'colonne "titre" <script>' }],
+        rejected: [{ reference: 'X', titre: '<a href="https://exemple.test">Inscription</a>' }],
+      });
+
+      const { html } = vi.mocked(EmailService.sendEmail).mock.calls[0][0];
+      expect(html).toContain('&lt;i&gt;F1&lt;/i&gt;');
+      expect(html).toContain('colonne &quot;titre&quot; &lt;script&gt;');
+      expect(html).toContain('&lt;a href=&quot;https://exemple.test&quot;&gt;');
+      expect(html).not.toContain('<script>');
+      expect(html).not.toContain('<a href');
     });
   });
 

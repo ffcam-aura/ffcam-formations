@@ -3,81 +3,131 @@ import { EmailService } from '@/services/email/email.service';
 import { Formation } from '@/types/formation';
 import { env } from '@/env';
 import { FormationRepository } from '@/repositories/FormationRepository';
+import { SyncRepository } from '@/repositories/SyncRepository';
 import { FormationService } from './formations.service';
+import { isValidReference } from '@/lib/regions';
+import { escapeHtml } from '@/lib/html';
 import { logger } from '@/lib/logger';
 
 const formationRepository = new FormationRepository();
 const formationService = new FormationService(formationRepository);
+const syncRepository = new SyncRepository();
 
 interface SyncError {
     reference: string;
     error: string;
 }
 
+/** Élément de la page FFCAM écarté avant l'import : sa référence ne suit pas le format attendu. */
+interface RejectedFormation {
+    reference: string;
+    titre: string;
+}
+
 interface SyncStats {
     total: number;
     synchronized: number;
     errors: number;
+    rejected: number;
     duration: string;
 }
 
-interface FormationStats {
-    total: number;
-    uniqueDisciplines: number;
-    uniqueLocations: number;
-    placesRestantes: {
-        total: number;
-        formations: number;
-    };
-    tarifs: {
-        formations: number;
-    };
-    disciplines: Record<string, number>;
-    dateRange: {
-        min: Date;
-        max: Date;
-    };
-}
-
 interface SyncResult {
+    /** Formations à référence valide, soumises à l'import */
     formations: Formation[];
     succeeded: number;
     errors: SyncError[];
+    rejected: RejectedFormation[];
     duration: number;
     stats: SyncStats;
 }
 
+/**
+ * En dessous de cette part du sync précédent, la page récupérée est jugée tronquée (maintenance,
+ * structure modifiée) : rien n'est importé. Le volume publié par la FFCAM varie selon la saison,
+ * mais jamais de moitié d'un jour à l'autre.
+ */
+const MIN_SHARE_OF_PREVIOUS_SYNC = 0.5;
+
+const REJECTED_SAMPLE_SIZE = 5;
+
 export class SyncService {
     private static readonly BATCH_SIZE = 50;
 
+    /**
+     * Récupère la page FFCAM puis importe les formations. Lève une erreur, avant toute écriture,
+     * si la page ne contient aucune formation valide ou moitié moins qu'au sync précédent :
+     * la route envoie alors l'email d'erreur et signale l'échec au healthcheck.
+     */
     static async synchronize(): Promise<SyncResult> {
         const startTime = new Date();
-        logger.info('Démarrage du scraping des formations FFCAM');
+        logger.info('Démarrage de la récupération des formations FFCAM');
 
-        try {
-            const formations = await FFCAMScraper.scrapeFormations();
+        const scraped = await FFCAMScraper.scrapeFormations();
+        const { formations, rejected } = this.splitByReference(scraped);
 
-            const { succeeded, errors } = await this.syncFormations(formations);
+        if (rejected.length > 0) {
+            logger.warn('Formations écartées : référence illisible', {
+                count: rejected.length,
+                references: rejected.slice(0, REJECTED_SAMPLE_SIZE).map(r => r.reference)
+            });
+        }
 
-            const endTime = new Date();
-            const duration = (endTime.getTime() - startTime.getTime()) / 1000;
+        // Lu avant l'import, qui réécrit last_seen_at
+        const previousCount = await syncRepository.countFormationsSeenInLastSync();
+        this.assertPlausibleVolume(formations.length, previousCount, rejected);
 
-            const result = {
-                formations,
-                succeeded,
-                errors,
-                duration,
-                stats: {
-                    total: formations.length,
-                    synchronized: succeeded,
-                    errors: errors.length,
-                    duration: `${duration.toFixed(2)}s`,
-                }
-            };
+        const { succeeded, errors } = await this.syncFormations(formations);
 
-            return result;
-        } catch (error) {
-            throw error;
+        const duration = (new Date().getTime() - startTime.getTime()) / 1000;
+
+        return {
+            formations,
+            succeeded,
+            errors,
+            rejected,
+            duration,
+            stats: {
+                total: formations.length,
+                synchronized: succeeded,
+                errors: errors.length,
+                rejected: rejected.length,
+                duration: `${duration.toFixed(2)}s`,
+            }
+        };
+    }
+
+    private static splitByReference(scraped: Formation[]): { formations: Formation[]; rejected: RejectedFormation[] } {
+        const formations: Formation[] = [];
+        const rejected: RejectedFormation[] = [];
+        for (const formation of scraped) {
+            if (isValidReference(formation.reference)) {
+                formations.push(formation);
+            } else {
+                rejected.push({ reference: formation.reference, titre: formation.titre });
+            }
+        }
+        return { formations, rejected };
+    }
+
+    private static assertPlausibleVolume(validCount: number, previousCount: number, rejected: RejectedFormation[]): void {
+        const rejectedInfo = rejected.length > 0
+            ? ` ${rejected.length} élément(s) écarté(s) pour référence illisible (ex. : ${rejected
+                .slice(0, REJECTED_SAMPLE_SIZE)
+                .map(r => r.reference || '(vide)')
+                .join(', ')}).`
+            : '';
+
+        if (validCount === 0) {
+            throw new Error(
+                `Sync interrompu : aucune formation valide sur la page FFCAM (page vide, en maintenance ou structure modifiée).${rejectedInfo} Aucune donnée n'a été modifiée.`
+            );
+        }
+
+        if (previousCount > 0 && validCount < previousCount * MIN_SHARE_OF_PREVIOUS_SYNC) {
+            throw new Error(
+                `Sync interrompu : ${validCount} formation(s) valide(s) contre ${previousCount} au sync précédent (moins de la moitié), page FFCAM probablement tronquée.${rejectedInfo} Aucune donnée n'a été modifiée.`
+            );
         }
     }
 
@@ -120,22 +170,28 @@ export class SyncService {
         return { succeeded, errors };
     }
 
-    static async sendErrorReport(error: unknown, formations: Formation[] = [], succeeded = 0) {
+    static async sendErrorReport(error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
 
         await EmailService.sendEmail({
             to: env.SYNC_NOTIFICATION_EMAIL,
             subject: '[FFCAM] ❌ Erreur critique lors de la synchronisation',
-            html: this.generateErrorReport(errorMessage, formations, succeeded),
+            html: this.generateErrorReport(errorMessage),
         });
     }
 
     static async sendPartialErrorReport(syncResult: SyncResult): Promise<void> {
-        if (syncResult.errors.length === 0) return;
+        const { errors, rejected } = syncResult;
+        if (errors.length === 0 && rejected.length === 0) return;
+
+        const problems = [
+            errors.length > 0 ? `${errors.length} erreur(s)` : null,
+            rejected.length > 0 ? `${rejected.length} formation(s) écartée(s)` : null,
+        ].filter(Boolean).join(' et ');
 
         await EmailService.sendEmail({
             to: env.SYNC_NOTIFICATION_EMAIL,
-            subject: `[FFCAM] ⚠️ Sync terminé avec ${syncResult.errors.length} erreur(s)`,
+            subject: `[FFCAM] ⚠️ Sync terminé avec ${problems}`,
             html: this.generatePartialErrorReport(syncResult),
         });
     }
@@ -171,108 +227,26 @@ export class SyncService {
         }
     }
 
-    private static async logFormations(formations: Formation[]) {
-        logger.info('Formations trouvées', {
-            total: formations.length,
-            formations: formations.map((f, index) => ({
-                index: index + 1,
-                reference: f.reference,
-                titre: f.titre,
-                dates: f.dates,
-                lieu: f.lieu,
-                discipline: f.discipline,
-                placesRestantes: f.placesRestantes !== null ? f.placesRestantes : 'Non spécifié',
-                tarif: f.tarif > 0 ? `${f.tarif}€` : 'Non spécifié',
-            }))
-        });
-
-        const stats = this.generateStats(formations);
-        this.logStats(stats);
-    }
-
-    private static generateStats(formations: Formation[]): FormationStats {
-        const disciplineStats = formations.reduce((acc, f) => {
-            acc[f.discipline] = (acc[f.discipline] || 0) + 1;
-            return acc;
-        }, {} as Record<string, number>);
-
-        const formationsAvecPlaces = formations.filter(f => f.placesRestantes !== null);
-        const placesTotales = formationsAvecPlaces.reduce((acc, f) => acc + (f.placesRestantes || 0), 0);
-
-        const formationsAvecTarif = formations.filter(f => f.tarif > 0);
-
-        const dates = formations.flatMap(f => f.dates).map(d => new Date(d.split('/').reverse().join('-')));
-
-        return {
-            total: formations.length,
-            uniqueDisciplines: new Set(formations.map(f => f.discipline)).size,
-            uniqueLocations: new Set(formations.map(f => f.lieu)).size,
-            placesRestantes: {
-                total: placesTotales,
-                formations: formationsAvecPlaces.length
-            },
-            tarifs: {
-                formations: formationsAvecTarif.length
-            },
-            disciplines: disciplineStats,
-            dateRange: {
-                min: new Date(Math.min(...dates.map(d => d.getTime()))),
-                max: new Date(Math.max(...dates.map(d => d.getTime())))
-            }
-        };
-    }
-
-    private static logStats(stats: FormationStats) {
-        logger.info('Statistiques de synchronisation', {
-            total: stats.total,
-            disciplinesUniques: stats.uniqueDisciplines,
-            lieuxUniques: stats.uniqueLocations,
-            placesRestantes: {
-                total: stats.placesRestantes.total,
-                formations: stats.placesRestantes.formations
-            },
-            formationsAvecTarif: stats.tarifs.formations,
-            distributionParDiscipline: Object.entries(stats.disciplines)
-                .sort(([, a], [, b]) => b - a)
-                .reduce((acc, [discipline, count]) => ({
-                    ...acc,
-                    [discipline]: count
-                }), {}),
-            periodeCouverte: {
-                debut: stats.dateRange.min.toLocaleDateString('fr-FR'),
-                fin: stats.dateRange.max.toLocaleDateString('fr-FR')
-            }
-        });
-    }
-
-    private static generateErrorReport(errorMessage: string, formations: Formation[] = [], succeeded = 0): string {
+    private static generateErrorReport(errorMessage: string): string {
         return `
             <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto;">
                 <h1 style="color: #dc2626;">❌ Erreur critique de synchronisation FFCAM</h1>
 
                 <div style="background-color: #fff1f2; padding: 20px; border-radius: 8px; margin: 20px 0;">
                     <h2 style="color: #991b1b; margin-top: 0;">⚠️ Détails de l'erreur</h2>
-                    <pre style="background-color: #fee2e2; padding: 15px; border-radius: 4px; overflow-x: auto;">
-                        ${errorMessage}
-                    </pre>
+                    <pre style="background-color: #fee2e2; padding: 15px; border-radius: 4px; overflow-x: auto; white-space: pre-wrap;">${escapeHtml(errorMessage)}</pre>
                 </div>
-
-                ${formations.length > 0 ? `
-                    <div style="background-color: #f8fafc; padding: 20px; border-radius: 8px; margin: 20px 0;">
-                        <h3 style="color: #1e293b; margin-top: 0;">ℹ️ État avant l'erreur</h3>
-                        <ul style="list-style: none; padding: 0;">
-                            <li>📊 Formations récupérées : ${formations.length}</li>
-                            <li>✅ Formations synchronisées : ${succeeded}</li>
-                        </ul>
-                    </div>
-                ` : ''}
             </div>
         `;
     }
 
     private static generatePartialErrorReport(syncResult: SyncResult): string {
         const errorsList = syncResult.errors
-            .map(e => `<li><strong>${e.reference}</strong>: ${e.error}</li>`)
+            .map(e => `<li><strong>${escapeHtml(e.reference)}</strong>: ${escapeHtml(e.error)}</li>`)
+            .join('\n');
+
+        const rejectedList = syncResult.rejected
+            .map(r => `<li><strong>${escapeHtml(r.reference || '(référence vide)')}</strong>: ${escapeHtml(r.titre || '(sans titre)')}</li>`)
             .join('\n');
 
         return `
@@ -284,16 +258,27 @@ export class SyncService {
                     <ul style="list-style: none; padding: 0;">
                         <li>✅ Formations synchronisées : ${syncResult.succeeded}/${syncResult.formations.length}</li>
                         <li>❌ Erreurs : ${syncResult.errors.length}</li>
+                        <li>🚫 Écartées (référence illisible) : ${syncResult.rejected.length}</li>
                         <li>⏱️ Durée : ${syncResult.duration.toFixed(1)}s</li>
                     </ul>
                 </div>
 
+                ${errorsList ? `
                 <div style="background-color: #fffbeb; padding: 20px; border-radius: 8px; margin: 20px 0;">
                     <h2 style="color: #92400e; margin-top: 0;">❌ Formations en erreur</h2>
                     <ul style="color: #78350f;">
                         ${errorsList}
                     </ul>
-                </div>
+                </div>` : ''}
+
+                ${rejectedList ? `
+                <div style="background-color: #fffbeb; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                    <h2 style="color: #92400e; margin-top: 0;">🚫 Formations écartées : référence illisible</h2>
+                    <p style="color: #78350f;">Elles n'ont pas été importées. Si elles sont nombreuses, le format des références de la page FFCAM a sans doute changé.</p>
+                    <ul style="color: #78350f;">
+                        ${rejectedList}
+                    </ul>
+                </div>` : ''}
             </div>
         `;
     }

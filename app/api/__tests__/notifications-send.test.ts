@@ -24,6 +24,7 @@ vi.mock('@/services/formation/formations.service', () => ({
   FormationService: class { getRecentFormations = getRecentFormations; },
 }));
 vi.mock('@/services/notifications/emailTemplate.service', () => ({ EmailTemplateRenderer: class {} }));
+vi.mock('@/repositories/UserRepository', () => ({ UserRepository: class {} }));
 vi.mock('@/services/user/users.service', () => ({ UserService: class {} }));
 vi.mock('@/services/email/email.service', () => ({ EmailService: { sendEmail } }));
 vi.mock('@/services/notifications/notifications.service', async (importOriginal) => {
