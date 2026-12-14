@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Formation } from "@/types/formation";
 import { formatFilters, sortFormations } from '@/lib/formationFilter';
 
@@ -32,13 +32,12 @@ export const defaultFilters: Filters = {
 
 export function useFormationFilters(formations: Formation[], sortOption: string) {
   const [filters, setFilters] = useState<Filters>(defaultFilters);
-  const [filteredFormations, setFilteredFormations] = useState(formations);
-
-  useEffect(() => {
-    const filtered = formatFilters(formations, filters);
-    const sorted = sortFormations(filtered, sortOption);
-    setFilteredFormations(sorted);
-  }, [formations, filters, sortOption]);
+  // Valeur dérivée : calculée au rendu (react-hooks/set-state-in-effect), sans
+  // passer par un état intermédiaire non filtré.
+  const filteredFormations = useMemo(
+    () => sortFormations(formatFilters(formations, filters), sortOption),
+    [formations, filters, sortOption]
+  );
 
   return {
     filters,

@@ -27,6 +27,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "tailwind-merge"
         update-types: ["version-update:semver-major"]
+      # ESLint 10 : eslint-plugin-import, eslint-plugin-react et eslint-plugin-jsx-a11y,
+      # tirés par eslint-config-next, plafonnent leur peer eslint à ^9. À retirer
+      # quand ils accepteront la 10 (vérifier avec `npm view <plugin> peerDependencies`).
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
     groups:
       # Un seul PR par lot pour limiter la charge de revue. Les majeures sont
       # exclues des groupes : mélangées, elles donnent un PR trop gros pour être

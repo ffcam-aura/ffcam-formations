@@ -56,7 +56,7 @@ enabled: true,
 
 // Route browser requests to Sentry through the app to circumvent ad-blockers.
 // This can increase your server load as well as your hosting bill.
-// Depuis le SDK 11, ces requêtes passent par le middleware : clerkMiddleware ne
+// Depuis le SDK 11, ces requêtes passent par le proxy (proxy.ts) : clerkMiddleware ne
 // protège que /notifications, il les laisse passer. Option dépréciée en 11.x
 // (remplacée par `tunnel: true` + serveTunnelIntegration()), toujours fonctionnelle.
 tunnelRoute: "/monitoring",

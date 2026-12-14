@@ -14,8 +14,11 @@ export async function GET(request: Request) {
   try {
     const syncResult = await SyncService.synchronize();
 
-    // Reflète le sync sans attendre le TTL du cache.
-    revalidateTag(FORMATIONS_CACHE_TAG);
+    // Reflète le sync sans attendre le TTL du cache. `expire: 0` expire les
+    // entrées tout de suite : la requête suivante relit la base, comme le faisait
+    // l'appel à un argument de Next 15. Le profil 'max' servirait encore l'ancienne
+    // liste (et l'ancienne date de sync) au premier visiteur après le sync.
+    revalidateTag(FORMATIONS_CACHE_TAG, { expire: 0 });
 
     // Build report for healthcheck (visible in healthchecks.io dashboard)
     const { errors, rejected } = syncResult;

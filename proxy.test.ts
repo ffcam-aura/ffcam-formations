@@ -9,17 +9,17 @@ vi.mock('@clerk/nextjs/server', async (importOriginal) => {
   return { ...actual, clerkMiddleware: (handler: unknown) => handler };
 });
 
-import middleware from './middleware';
+import proxy from './proxy';
 
 type Handler = (auth: { protect: () => Promise<void> }, req: NextRequest) => Promise<void>;
 
 const protectCalledFor = async (path: string) => {
   const protect = vi.fn().mockResolvedValue(undefined);
-  await (middleware as unknown as Handler)({ protect }, new NextRequest(`https://formations.ffcam-aura.fr${path}`));
+  await (proxy as unknown as Handler)({ protect }, new NextRequest(`https://formations.ffcam-aura.fr${path}`));
   return protect.mock.calls.length > 0;
 };
 
-describe('middleware Clerk', () => {
+describe('proxy Clerk', () => {
   it.each([['/notifications'], ['/notifications/'], ['/notifications?discipline=Alpinisme']])(
     'exige une connexion sur %s',
     async path => {
