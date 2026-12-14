@@ -9,6 +9,8 @@ import { metadata as notFound } from '@/app/not-found';
 import { metadata as notifications } from '@/app/(private)/notifications/page';
 
 vi.mock('@clerk/nextjs', () => ({ SignIn: () => null, SignUp: () => null }));
+// La page /notifications lit les disciplines en base : aucune lecture ici, seules ses metadata comptent
+vi.mock('@/lib/cachedFormations', () => ({ getCachedDisciplines: vi.fn() }));
 vi.mock('@/repositories/FormationRepository', () => ({ FormationRepository: vi.fn() }));
 vi.mock('@/services/formation/formations.service', () => ({ FormationService: vi.fn() }));
 vi.mock('@/components/features/notifications/NotificationsForm', () => ({ default: () => null }));
