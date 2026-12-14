@@ -12,6 +12,10 @@ export class EmailService {
     private static transporter = nodemailer.createTransport({
         host: env.SMTP_HOST,
         port: env.SMTP_PORT,
+        // 465 : TLS dès la connexion. Autres ports (587) : STARTTLS obligatoire,
+        // sinon nodemailer enverrait l'AUTH en clair si le serveur n'annonce pas STARTTLS.
+        secure: env.SMTP_PORT === 465,
+        requireTLS: env.SMTP_PORT !== 465,
         auth: {
             user: env.SMTP_USER,
             pass: env.SMTP_PASSWORD,

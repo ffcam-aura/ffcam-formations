@@ -1,6 +1,10 @@
 import { Formation } from "@/types/formation";
 import { getFormationUrl } from "@/utils/slug";
 import { logger } from "@/lib/logger";
+import { escapeHtml, safeHttpUrl } from "@/lib/html";
+
+// Toutes les données interpolées viennent de la FFCAM (titre, lieu, documents…) :
+// elles sont échappées avant d'entrer dans le HTML de l'email.
 
 export class EmailTemplateRenderer {
     render(formations: Formation[]): string {
@@ -45,7 +49,7 @@ export class EmailTemplateRenderer {
     private renderDisciplineHeader(discipline: string, formationCount: number): string {
       return `
         <h3 style="color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
-          ${discipline} (${formationCount} formation${formationCount > 1 ? 's' : ''})
+          ${escapeHtml(discipline)} (${formationCount} formation${formationCount > 1 ? 's' : ''})
         </h3>
       `;
     }
@@ -53,7 +57,7 @@ export class EmailTemplateRenderer {
     private renderFormation(formation: Formation): string {
       return `
         <div style="background-color: #f8fafc; padding: 20px; border-radius: 8px; margin: 20px 0;">
-          <h4 style="color: #1e293b; margin-top: 0;">${formation.titre}</h4>
+          <h4 style="color: #1e293b; margin-top: 0;">${escapeHtml(formation.titre)}</h4>
           <ul style="list-style: none; padding: 0;">
             ${this.renderFormationDetails(formation)}
           </ul>
@@ -95,7 +99,7 @@ export class EmailTemplateRenderer {
     private renderDetailLine(detail: { icon: string; label: string; value: string }): string {
       return `
         <li style="margin-bottom: 10px;">
-          ${detail.icon} <strong>${detail.label}:</strong> ${detail.value}
+          ${detail.icon} <strong>${detail.label}:</strong> ${escapeHtml(detail.value)}
         </li>
       `;
     }
@@ -107,25 +111,36 @@ export class EmailTemplateRenderer {
         <li style="margin-bottom: 10px;">
           📄 <strong>Documents:</strong>
           <ul style="list-style: none; padding-left: 20px; margin-top: 5px;">
-            ${documents.map(doc => `
-              <li style="margin-bottom: 5px;">
-                <a href="${doc.url}" style="color: #2563eb; text-decoration: none;">
-                  ${doc.nom} (${doc.type})
-                </a>
-              </li>
-            `).join('')}
+            ${documents.map(doc => this.renderDocument(doc)).join('')}
           </ul>
         </li>
       `;
     }
   
+    // Seules les URL http(s) deviennent un lien ; sinon le document est cité sans lien.
+    private renderDocument(doc: Formation['documents'][number]): string {
+      const label = `${escapeHtml(doc.nom)} (${escapeHtml(doc.type)})`;
+      const url = safeHttpUrl(doc.url);
+      const content = url
+        ? `<a href="${escapeHtml(url)}" style="color: #2563eb; text-decoration: none;">
+                  ${label}
+                </a>`
+        : label;
+
+      return `
+              <li style="margin-bottom: 5px;">
+                ${content}
+              </li>
+            `;
+    }
+
     private renderFormationLink(formation: Formation): string {
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://formations.ffcam-aura.fr';
       const formationUrl = `${baseUrl}${getFormationUrl(formation)}`;
 
       return `
         <div style="margin-top: 20px; text-align: center;">
-          <a href="${formationUrl}"
+          <a href="${escapeHtml(formationUrl)}"
              style="background-color: #2563eb; color: white; padding: 12px 24px;
                     text-decoration: none; border-radius: 5px; display: inline-block;
                     font-weight: 500; font-size: 14px;">
@@ -152,7 +167,7 @@ export class EmailTemplateRenderer {
           </p>
           <p style="margin: 5px 0;">
             Vous recevez cet email car vous êtes inscrit aux notifications pour les disciplines suivantes :
-            ${disciplines.join(', ')}.
+            ${disciplines.map(escapeHtml).join(', ')}.
           </p>
           <p style="margin: 5px 0;">
             Toutes les formations sont consultables sur <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://formations.ffcam-aura.fr'}" style="color: #2563eb; text-decoration: none;">formations.ffcam-aura.fr</a>

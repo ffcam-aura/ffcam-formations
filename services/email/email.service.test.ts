@@ -50,6 +50,41 @@ describe('EmailService : transport SMTP', () => {
   });
 });
 
+describe('EmailService : TLS du transport SMTP', () => {
+  it('impose STARTTLS sur le port 587 (pas de repli en clair)', () => {
+    const options = (mockCreateTransport.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0];
+    expect(options.secure).toBe(false);
+    expect(options.requireTLS).toBe(true);
+  });
+
+  it('utilise le TLS implicite sur le port 465', async () => {
+    vi.resetModules();
+    const createTransport = vi.fn(() => ({ sendMail: vi.fn() }));
+    vi.doMock('nodemailer', () => ({ default: { createTransport } }));
+    vi.doMock('@/env', () => ({
+      env: {
+        SMTP_HOST: 'smtp.test.com',
+        SMTP_PORT: 465,
+        SMTP_USER: 'user@test.com',
+        SMTP_PASSWORD: 'password123',
+        EMAIL_FROM: 'noreply@test.com',
+        EMAIL_SENDER_NAME: 'FFCAM Test',
+        VERCEL_ENV: 'production',
+      },
+    }));
+
+    await import('./email.service');
+
+    const options = (createTransport.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0];
+    expect(options.secure).toBe(true);
+    expect(options.requireTLS).toBe(false);
+
+    vi.doUnmock('nodemailer');
+    vi.doUnmock('@/env');
+    vi.resetModules();
+  });
+});
+
 describe('EmailService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
