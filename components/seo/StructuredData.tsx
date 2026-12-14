@@ -1,3 +1,5 @@
+import { toJsonLd } from '@/lib/jsonLd';
+
 export function OrganizationStructuredData() {
   const structuredData = {
     "@context": "https://schema.org",
@@ -26,7 +28,7 @@ export function OrganizationStructuredData() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      dangerouslySetInnerHTML={{ __html: toJsonLd(structuredData) }}
     />
   );
 }
@@ -46,7 +48,8 @@ export function WebSiteStructuredData() {
       "@type": "SearchAction",
       "target": {
         "@type": "EntryPoint",
-        "urlTemplate": "https://formations.ffcam-aura.fr?searchQuery={search_term_string}"
+        // Paramètre lu par la page d'accueil (hooks/useUrlFilters.ts)
+        "urlTemplate": "https://formations.ffcam-aura.fr/?recherche={search_term_string}"
       },
       "query-input": "required name=search_term_string"
     }
@@ -55,7 +58,7 @@ export function WebSiteStructuredData() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      dangerouslySetInnerHTML={{ __html: toJsonLd(structuredData) }}
     />
   );
 }
@@ -75,7 +78,7 @@ export function BreadcrumbStructuredData({ items }: { items: Array<{ name: strin
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      dangerouslySetInnerHTML={{ __html: toJsonLd(structuredData) }}
     />
   );
 }
@@ -91,7 +94,13 @@ interface Formation {
   organisateur: string;
 }
 
+function offerAvailability(placesRestantes: number | null | undefined): string | undefined {
+  if (placesRestantes === null || placesRestantes === undefined) return undefined;
+  return placesRestantes > 0 ? "https://schema.org/InStock" : "https://schema.org/SoldOut";
+}
+
 export function FormationStructuredData({ formation }: { formation: Formation }) {
+  const availability = offerAvailability(formation.placesRestantes);
   const startDate = formation.dates[0] ? new Date(formation.dates[0]) : new Date();
   const endDate = formation.dates[formation.dates.length - 1] ? new Date(formation.dates[formation.dates.length - 1]) : startDate;
 
@@ -121,9 +130,8 @@ export function FormationStructuredData({ formation }: { formation: Formation })
       "@type": "Offer",
       "price": formation.tarif,
       "priceCurrency": "EUR",
-      "availability": formation.placesRestantes && formation.placesRestantes > 0
-        ? "https://schema.org/InStock"
-        : "https://schema.org/SoldOut",
+      // Places inconnues (null) : on ne déclare rien plutôt qu'un faux « complet »
+      ...(availability && { "availability": availability }),
       "validFrom": new Date().toISOString()
     },
     "hasCourseInstance": {
@@ -141,7 +149,7 @@ export function FormationStructuredData({ formation }: { formation: Formation })
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      dangerouslySetInnerHTML={{ __html: toJsonLd(structuredData) }}
     />
   );
 }
