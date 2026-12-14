@@ -6,10 +6,18 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Même délai que minimumReleaseAge (pnpm-workspace.yaml). Ne s'applique pas
+    # aux mises à jour de sécurité.
+    cooldown:
+      default-days: 7
     # Les types Node suivent la majeure du runtime (engines.node) : une majeure
     # de @types/node typerait des API absentes en prod. On la monte avec Node.
     ignore:
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # domhandler ne sert qu'à typer les nœuds renvoyés par cheerio : il suit
+      # la majeure que cheerio embarque, pas la dernière publiée.
+      - dependency-name: "domhandler"
         update-types: ["version-update:semver-major"]
     groups:
       # Un seul PR par lot pour limiter la charge de revue. Les majeures sont
