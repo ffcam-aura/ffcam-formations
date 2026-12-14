@@ -55,3 +55,53 @@ describe('EmailTemplateRenderer — dates', () => {
     expect(renderDates(['pas-une-date'])).toBe('Dates non spécifiées');
   });
 });
+
+describe('EmailTemplateRenderer — échappement des données FFCAM', () => {
+  const render = (overrides: Parameters<typeof makeFormation>[0]) =>
+    new EmailTemplateRenderer().render([makeFormation(overrides)]);
+
+  it('échappe le HTML du titre, de la discipline et des détails', () => {
+    const html = render({
+      titre: '<b>x</b>',
+      discipline: '<i>Alpi</i>',
+      lieu: '<img src=x onerror=alert(1)>',
+      informationStagiaire: '<a href="https://phishing.example">Inscription</a>',
+      organisateur: 'Club "A" & B',
+    });
+
+    expect(html).not.toContain('<b>x</b>');
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(html).not.toContain('<i>Alpi</i>');
+    expect(html).toContain('&lt;i&gt;Alpi&lt;/i&gt;');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('https://phishing.example"');
+    expect(html).toContain('Club &quot;A&quot; &amp; B');
+  });
+
+  it("un guillemet dans l'URL d'un document ne casse pas l'attribut href", () => {
+    const html = render({
+      documents: [{ type: 'inscription', nom: 'Fiche <b>2027</b>', url: 'https://www.ffcam.fr/export/pdf/1" onclick="alert(1)' }],
+    });
+
+    expect(html).toContain('href="https://www.ffcam.fr/export/pdf/1&quot; onclick=&quot;alert(1)"');
+    expect(html).not.toContain('" onclick="');
+    expect(html).toContain('Fiche &lt;b&gt;2027&lt;/b&gt; (inscription)');
+  });
+
+  it("n'affiche aucun lien pour une URL de document qui n'est pas en http(s)", () => {
+    const html = render({
+      documents: [{ type: 'cursus', nom: 'Programme', url: 'javascript:alert(1)' }],
+    });
+
+    expect(html).not.toContain('javascript:');
+    // Le document reste mentionné, sans lien
+    expect(html).toContain('Programme (cursus)');
+  });
+
+  it('garde les liens des documents FFCAM habituels', () => {
+    const html = render({
+      documents: [{ type: 'inscription', nom: 'Bulletin', url: 'https://www.ffcam.fr/export/pdf/42' }],
+    });
+    expect(html).toContain('href="https://www.ffcam.fr/export/pdf/42"');
+  });
+});

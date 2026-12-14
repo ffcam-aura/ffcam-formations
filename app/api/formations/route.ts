@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCachedFormations } from '@/lib/cachedFormations';
 import { logger } from '@/lib/logger';
+import type { Formation } from '@/types/formation';
 import {
   checkRateLimit,
   getClientIdentifier,
@@ -10,6 +11,17 @@ import {
 
 // Rate limit: 60 requests per minute per IP
 const RATE_LIMIT_CONFIG = { limit: 60, windowSeconds: 60 };
+
+// La liste publique ne sert que l'accueil, qui n'affiche pas les coordonnées
+// des encadrants : on ne les envoie pas en bloc au navigateur (minimisation RGPD).
+// Le cache garde ces champs, utilisés par la fiche formation et les notifications.
+type PublicFormation = Omit<Formation, 'emailContact' | 'responsable'>;
+
+function toPublicFormation(formation: Formation): PublicFormation {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { emailContact, responsable, ...publicFields } = formation;
+  return publicFields;
+}
 
 export async function GET(request: Request) {
   // Apply rate limiting
@@ -23,7 +35,7 @@ export async function GET(request: Request) {
 
   try {
     const allFormations = await getCachedFormations();
-    const response = NextResponse.json(allFormations);
+    const response = NextResponse.json(allFormations.map(toPublicFormation));
     return addRateLimitHeaders(response, rateLimitResult);
   } catch (error) {
     logger.error('Erreur API /api/formations', error);

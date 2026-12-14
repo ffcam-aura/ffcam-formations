@@ -52,15 +52,17 @@ export async function POST(request: Request) {
         }
 
         // Récupère les informations de l'utilisateur depuis Clerk
+        // Adresse principale choisie par l'utilisateur dans Clerk (toujours vérifiée),
+        // et non la première de la liste, qui peut être une ancienne adresse.
+        // Sans adresse principale, on refuse plutôt que d'en deviner une.
         const user = await currentUser();
-        if (!user?.emailAddresses?.[0]?.emailAddress) {
+        const email = user?.primaryEmailAddress?.emailAddress;
+        if (!email) {
             return NextResponse.json(
                 { error: 'User email not found' },
                 { status: 400 }
             );
         }
-
-        const email = user.emailAddresses[0].emailAddress;
 
         // Validate request body
         const body = await request.json();

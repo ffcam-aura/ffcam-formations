@@ -9,13 +9,34 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Lecture seule, même si le réglage par défaut du dépôt change un jour.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Base jetable, vide : sert uniquement de base fantôme à prisma migrate diff.
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shadow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
+      # Action tierce épinglée par SHA (Dependabot github-actions met à jour le SHA et le commentaire).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       # Version lue dans engines.node, comme Vercel : la CI teste sur la même
       # majeure que la prod (.nvmrc ne sert qu'à nvm en local).
@@ -25,6 +46,21 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      # Schéma Prisma valide, et migrations conformes au schéma : modifier
+      # schema.prisma sans écrire la migration (ou l'inverse) fait échouer la CI.
+      # Les URL pointent vers la base jetable du job : schema.prisma les exige.
+      - name: Prisma (schéma et migrations)
+        env:
+          POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/shadow
+          POSTGRES_URL_NON_POOLING: postgresql://postgres:postgres@localhost:5432/shadow
+        run: |
+          pnpm exec prisma validate
+          pnpm exec prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$POSTGRES_URL" \
+            --exit-code
 
       - run: pnpm lint
 

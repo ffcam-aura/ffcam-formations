@@ -28,6 +28,15 @@ project: "ffcam-formations-prod",
 // Only print logs for uploading source maps in CI
 silent: !process.env.CI,
 
+// Source maps et release seulement pour les builds Vercel (VERCEL=1) : un build
+// local ou de CI ne doit rien publier dans le projet Sentry de prod.
+sourcemaps: {
+  disable: !process.env.VERCEL,
+},
+release: {
+  create: !!process.env.VERCEL,
+},
+
 // For all available options, see:
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/manual-setup/
 

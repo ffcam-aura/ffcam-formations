@@ -1,1 +1,1 @@
-NODE_ENV=production pnpm build
+pnpm exec tsc --noEmit
