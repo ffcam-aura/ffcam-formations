@@ -47,7 +47,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-spinners": "^0.17.1",
-    "tailwind-merge": "^2.6.0",
+    "tailwind-merge": "^2.6.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
