@@ -7,8 +7,17 @@ type SdkWithSettings = NonNullable<Event['sdk']> & {
   settings?: { infer_ip?: 'auto' | 'never' };
 };
 
-// En-têtes, paramètres d'URL et cookies qui peuvent porter l'IP ou l'identité du visiteur.
-const IDENTIFYING_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
+// En-têtes de requête dont la valeur part chez Sentry ; les autres y arrivent en « [Filtered] ».
+// Liste blanche, car Vercel ajoute à chaque requête des en-têtes qui portent l'IP du visiteur
+// sous des noms variés (x-vercel-proxied-for, x-vercel-forwarded-for, x-real-ip...), sa
+// localisation (x-vercel-ip-city, x-vercel-ip-postal-code...) ou son empreinte TLS
+// (x-vercel-ja4-digest), et peut en ajouter d'autres. Le SDK compare par sous-chaîne sans tenir
+// compte de la casse : « accept » couvre accept-language, « host » couvre x-forwarded-host.
+const ALLOWED_REQUEST_HEADERS = ['accept', 'content-type', 'host', 'referer', 'user-agent', 'x-matched-path'];
+
+// En-têtes de réponse et paramètres d'URL qui peuvent porter l'IP ou l'identité du visiteur
+// (comparaison par sous-chaîne, comme ci-dessus).
+const IDENTIFYING_KEYS = ['forwarded', 'proxied', '-ip', 'remote-', 'via', '-user', 'ja4'];
 
 /**
  * Données collectées par les SDK Sentry (navigateur, serveur, edge) : les réglages par défaut des
@@ -18,6 +27,10 @@ const IDENTIFYING_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
  * beaucoup plus : IP et utilisateur, cookies, corps des requêtes et des réponses, paramètres des
  * requêtes SQL. Ce réglage doit donc être passé explicitement à chaque `Sentry.init`.
  *
+ * Le SDK 11 ajoute aussi les en-têtes de requête à chaque span serveur et middleware
+ * (attributs `http.request.header.*`) : `httpHeaders.request` en liste blanche garde l'IP et la
+ * localisation du visiteur hors de ces spans comme des erreurs serveur.
+ *
  * `userInfo: false` empêche aussi le serveur Sentry de déduire l'IP (`infer_ip: never`), pour
  * les erreurs comme pour les spans envoyés en flux par le navigateur.
  */
@@ -25,7 +38,7 @@ export const dataCollectionWithoutPersonalData: DataCollection = {
   userInfo: false,
   cookies: false,
   httpHeaders: {
-    request: { deny: IDENTIFYING_KEYS },
+    request: { allow: ALLOWED_REQUEST_HEADERS },
     response: { deny: IDENTIFYING_KEYS },
   },
   httpBodies: [],
