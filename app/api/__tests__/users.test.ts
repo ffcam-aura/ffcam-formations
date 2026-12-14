@@ -108,10 +108,49 @@ describe('/api/users', () => {
       expect(data.error).toBe('User email not found');
     });
 
+    it("enregistre l'adresse principale Clerk, pas la première de la liste", async () => {
+      vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
+      vi.mocked(currentUser).mockResolvedValue({
+        emailAddresses: [{ emailAddress: 'ancienne@test.com' }, { emailAddress: 'nouvelle@test.com' }],
+        primaryEmailAddress: { emailAddress: 'nouvelle@test.com' }
+      } as any);
+
+      const response = await POST(new Request('http://localhost/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disciplines: ['Escalade'] })
+      }));
+
+      expect(response.status).toBe(200);
+      expect(mockUpdateNotificationPreferences).toHaveBeenCalledWith(
+        'user123', 'nouvelle@test.com', ['Escalade'], { regions: undefined, niveaux: undefined }
+      );
+    });
+
+    it("refuse l'enregistrement sans adresse principale, même si la liste n'est pas vide", async () => {
+      vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
+      vi.mocked(currentUser).mockResolvedValue({
+        emailAddresses: [{ emailAddress: 'non-principale@test.com' }],
+        primaryEmailAddress: null
+      } as any);
+
+      const response = await POST(new Request('http://localhost/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disciplines: ['Escalade'] })
+      }));
+      const data = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(data.error).toBe('User email not found');
+      expect(mockUpdateNotificationPreferences).not.toHaveBeenCalled();
+    });
+
     it('should return 400 when disciplines array is empty', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
 
       const request = new Request('http://localhost/api/users', {
@@ -129,7 +168,8 @@ describe('/api/users', () => {
     it('should return 400 when discipline contains empty string', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
 
       const request = new Request('http://localhost/api/users', {
@@ -149,7 +189,8 @@ describe('/api/users', () => {
     it('should return 400 when body is invalid', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
 
       const request = new Request('http://localhost/api/users', {
@@ -168,7 +209,8 @@ describe('/api/users', () => {
     it('should update preferences successfully', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
       mockUpdateNotificationPreferences.mockResolvedValue(undefined);
 
@@ -194,7 +236,8 @@ describe('/api/users', () => {
     it('should save region filters without duplicates', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
       mockUpdateNotificationPreferences.mockResolvedValue(undefined);
 
@@ -218,7 +261,8 @@ describe('/api/users', () => {
     it('should accept an empty region list (all committees)', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
 
       const request = new Request('http://localhost/api/users', {
@@ -241,7 +285,8 @@ describe('/api/users', () => {
     it('should return 400 for an unknown region code', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
 
       const request = new Request('http://localhost/api/users', {
@@ -261,7 +306,8 @@ describe('/api/users', () => {
     const postAs = async (body: unknown) => {
       vi.mocked(auth).mockResolvedValue({ userId: 'user123' } as any);
       vi.mocked(currentUser).mockResolvedValue({
-        emailAddresses: [{ emailAddress: 'test@test.com' }]
+        emailAddresses: [{ emailAddress: 'test@test.com' }],
+        primaryEmailAddress: { emailAddress: 'test@test.com' }
       } as any);
       return POST(new Request('http://localhost/api/users', {
         method: 'POST',
