@@ -302,11 +302,13 @@ export class FormationRepository implements IFormationRepository {
     // Projette explicitement : un spread de la ligne Prisma renverrait aussi les
     // colonnes brutes (ids, timestamps, tables jointes), ce qui double le poids du
     // payload et fait passer le cache de /api/formations au-dessus de la limite de 2 Mo.
-    private mapFormationToDTO(formation: any): Formation {
+    private mapFormationToDTO(
+        formation: Prisma.formationsGetPayload<{ include: FormationRepository['formationInclude'] }>
+    ): Formation {
         return {
             reference: formation.reference,
             titre: formation.titre,
-            dates: formation.formations_dates?.map((d: any) => d.date_debut.toISOString()) || [],
+            dates: formation.formations_dates?.map((d) => d.date_debut.toISOString()) || [],
             lieu: formation.lieux?.nom || '',
             informationStagiaire: formation.information_stagiaire || '',
             // nombre_participants est NOT NULL en base : pas de branche nulle à gérer.
@@ -320,10 +322,12 @@ export class FormationRepository implements IFormationRepository {
             organisateur: formation.organisateur,
             responsable: formation.responsable,
             emailContact: formation.email_contact,
-            firstSeenAt: formation.first_seen_at.toISOString(),
-            lastSeenAt: formation.last_seen_at.toISOString(),
-            documents: formation.formations_documents?.map((doc: any) => ({
-                type: doc.type,
+            // Nullables dans le schéma mais toujours remplies (défaut now() et upsert).
+            firstSeenAt: formation.first_seen_at!.toISOString(),
+            lastSeenAt: formation.last_seen_at!.toISOString(),
+            documents: formation.formations_documents?.map((doc) => ({
+                // Colonne nullable : le DTO (formationDocumentSchema) attend une chaîne.
+                type: doc.type ?? '',
                 nom: doc.nom,
                 url: doc.url
             })) || []

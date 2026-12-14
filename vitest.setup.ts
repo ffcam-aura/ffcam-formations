@@ -1,2 +1,4 @@
 import '@testing-library/jest-dom'
-global.React = require('react')
+import React from 'react'
+
+global.React = React
