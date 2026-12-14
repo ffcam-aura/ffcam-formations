@@ -62,9 +62,11 @@ describe('NotificationService', () => {
       getUsersToNotifyForDiscipline: vi.fn()
     };
 
-    vi.mocked(NotificationProcessor).mockImplementation(() => ({
-      processFormations: vi.fn().mockResolvedValue(mockUserNotifications)
-    }) as unknown as NotificationProcessor);
+    vi.mocked(NotificationProcessor).mockImplementation(function () {
+      return {
+        processFormations: vi.fn().mockResolvedValue(mockUserNotifications)
+      } as unknown as NotificationProcessor;
+    });
 
     // Création du service
     notificationService = new NotificationService(
@@ -153,9 +155,11 @@ describe('NotificationService', () => {
     it('devrait propager les erreurs de processFormations', async () => {
       // Setup de l'erreur
       const testError = new Error('Process error');
-      vi.mocked(NotificationProcessor).mockImplementationOnce(() => ({
-        processFormations: vi.fn().mockRejectedValueOnce(testError)
-      }) as unknown as NotificationProcessor);
+      vi.mocked(NotificationProcessor).mockImplementationOnce(function () {
+        return {
+          processFormations: vi.fn().mockRejectedValueOnce(testError)
+        } as unknown as NotificationProcessor;
+      });
 
       // Vérifier que l'erreur est propagée
       await expect(notificationService.notifyBatchNewFormations(mockFormations))

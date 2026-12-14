@@ -15,15 +15,19 @@ vi.mock('@clerk/nextjs/server', () => ({
 
 // Mock UserService
 vi.mock('@/services/user/users.service', () => ({
-  UserService: vi.fn().mockImplementation(() => ({
-    getNotificationSettings: mockGetNotificationSettings,
-    updateNotificationPreferences: mockUpdateNotificationPreferences
-  }))
+  UserService: vi.fn().mockImplementation(function () {
+    return {
+      getNotificationSettings: mockGetNotificationSettings,
+      updateNotificationPreferences: mockUpdateNotificationPreferences
+    };
+  })
 }));
 
 // Mock UserRepository
 vi.mock('@/repositories/UserRepository', () => ({
-  UserRepository: vi.fn().mockImplementation(() => ({}))
+  UserRepository: vi.fn().mockImplementation(function () {
+    return {};
+  })
 }));
 
 // Mock logger
