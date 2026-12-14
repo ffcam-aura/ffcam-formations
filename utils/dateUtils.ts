@@ -1,5 +1,15 @@
 import { format, parseISO } from 'date-fns';
 import { fr } from 'date-fns/locale';
+import { formationDays } from '@/lib/formationVisibility';
+
+/**
+ * Jour d'une formation en date locale. Les dates de formation sont des jours du
+ * calendrier sérialisés à minuit UTC : new Date() les décalerait d'un jour à l'ouest
+ * de Greenwich (Antilles, Guyane). parseISO('AAAA-MM-JJ') donne minuit local du même jour.
+ */
+function toLocalDay(day: string): Date {
+  return parseISO(day);
+}
 
 /**
  * Format a date range for display
@@ -8,15 +18,15 @@ import { fr } from 'date-fns/locale';
  * @returns Formatted date range string
  */
 export function formatDateRange(dates: string[], formatType: 'short' | 'long' = 'short'): string {
-  if (!dates || dates.length === 0) return 'Dates à confirmer';
+  const days = formationDays({ dates: dates ?? [] });
+  if (days.length === 0) return 'Dates à confirmer';
 
-  const sortedDates = [...dates].sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
-  const firstDate = new Date(sortedDates[0]);
-  const lastDate = new Date(sortedDates[sortedDates.length - 1]);
+  const firstDate = toLocalDay(days[0]);
+  const lastDate = toLocalDay(days[days.length - 1]);
 
   const monthFormat = formatType === 'short' ? 'MMM' : 'MMMM';
 
-  if (sortedDates.length === 1) {
+  if (days[0] === days[days.length - 1]) {
     return format(firstDate, `d ${monthFormat}`, { locale: fr });
   }
 
@@ -50,14 +60,13 @@ export function formatDate(dateString: string, formatString: string = 'd MMMM yy
  * @returns Formatted date range string with "Du" and "au"
  */
 export function formatFullDateRange(dates: string[]): string {
-  if (!dates || dates.length === 0) return 'Dates non définies';
-  if (dates.length === 1) return formatDate(dates[0]);
+  const days = formationDays({ dates: dates ?? [] });
+  if (days.length === 0) return 'Dates à confirmer';
 
-  const sortedDates = [...dates].sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
-  const firstDate = formatDate(sortedDates[0], 'd MMMM yyyy');
-  const lastDate = formatDate(sortedDates[sortedDates.length - 1], 'd MMMM yyyy');
+  const formatDay = (day: string) => format(toLocalDay(day), 'd MMMM yyyy', { locale: fr });
+  if (days[0] === days[days.length - 1]) return formatDay(days[0]);
 
-  return `Du ${firstDate} au ${lastDate}`;
+  return `Du ${formatDay(days[0])} au ${formatDay(days[days.length - 1])}`;
 }
 
 /**

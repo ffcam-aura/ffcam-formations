@@ -1,5 +1,15 @@
+import type { Metadata } from "next";
 import { Shield, Lock, UserCheck, Mail, Calendar, Database, Key, AlertCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+
+// Date de la dernière modification réelle du texte (git log de ce fichier) : à mettre à jour avec le texte.
+const DERNIERE_MISE_A_JOUR = "6 juillet 2025";
+
+export const metadata: Metadata = {
+  title: "Politique de confidentialité",
+  description: "Données collectées par Formations FFCAM : utilisation, conservation, partage et exercice de vos droits.",
+  alternates: { canonical: "/politique-confidentialite" },
+};
 
 export default function PolitiqueConfidentialitePage() {
   return (
@@ -9,7 +19,7 @@ export default function PolitiqueConfidentialitePage() {
           Politique de confidentialité
         </h1>
         <p className="text-lg text-gray-600">
-          Dernière mise à jour : {new Date().toLocaleDateString('fr-FR', { year: 'numeric', month: 'long', day: 'numeric' })}
+          Dernière mise à jour : {DERNIERE_MISE_A_JOUR}
         </p>
       </div>
 

@@ -1,7 +1,11 @@
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Formations FFCAM - Alpinisme, Escalade, Ski',
+  // absolute : sans « | Formations FFCAM » en double sur l'accueil ; le modèle sert aux pages du groupe
+  title: {
+    absolute: 'Formations FFCAM - Alpinisme, Escalade, Ski',
+    template: '%s | Formations FFCAM',
+  },
   description: 'Trouvez et inscrivez-vous aux formations montagne FFCAM : alpinisme, escalade, ski de randonnée, canyoning. Alertes personnalisées.',
   keywords: ['FFCAM', 'formations', 'alpinisme', 'escalade', 'ski de randonnée', 'CAF', 'montagne'],
   openGraph: {

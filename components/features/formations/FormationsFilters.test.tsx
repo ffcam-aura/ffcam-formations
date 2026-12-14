@@ -1,18 +1,23 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Filters from './FormationsFilters';
 import { COMITE_TOOLTIP } from '@/lib/regions';
+import { defaultFilters, type Filters as FiltersState } from '@/hooks/userFormationsFilter';
 
 const updateUrl = vi.fn();
+const urlParDefaut: FiltersState = { ...defaultFilters, comites: ['93'] };
+let urlFilters: FiltersState = urlParDefaut;
 vi.mock('@/hooks/useUrlFilters', () => ({
   useUrlFilters: () => ({
     updateUrl,
-    getFiltersFromUrl: () => ({
-      searchQuery: '', location: '', discipline: '', niveaux: [], organisateur: '', comites: ['93'],
-      startDate: '', endDate: '', availableOnly: false, showPastFormations: false,
-    }),
+    getFiltersFromUrl: () => urlFilters,
   }),
 }));
+
+beforeEach(() => {
+  urlFilters = urlParDefaut;
+  updateUrl.mockClear();
+});
 
 const comites = [
   { value: '84', label: 'Auvergne-Rhône-Alpes' },
@@ -96,5 +101,43 @@ describe('Filtres — comité régional organisateur', () => {
     }));
     fireEvent.click(screen.getByLabelText("Provence-Alpes-Côte d'Azur")); // 84 seul : on retire
     expect(onFilterChange).toHaveBeenLastCalledWith(expect.objectContaining({ comites: ['84'], organisateur: '' }));
+  });
+});
+
+describe('Filtres : réinitialisation', () => {
+  const urlAvecFiltres: FiltersState = {
+    ...defaultFilters, searchQuery: 'xyz', comites: ['93'], startDate: '2027-02-01', showPastFormations: true,
+  };
+  const props = {
+    locations: [], disciplines: [], organisateurs: [], comites, niveaux: [], showPastFormations: false,
+  };
+
+  it('le bouton du bloc de filtres décoche aussi « formations passées »', () => {
+    urlFilters = urlAvecFiltres;
+    const onFilterChange = vi.fn();
+    // La page passe filters.showPastFormations, déjà synchronisé sur la case cochée
+    render(<Filters onFilterChange={onFilterChange} {...props} showPastFormations={true} />);
+    const passees = screen.getByRole('checkbox', { name: /Inclure les formations passées/ });
+    expect(passees).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: /Réinitialiser les filtres/ }));
+
+    expect(passees).not.toBeChecked();
+    expect(onFilterChange).toHaveBeenLastCalledWith(defaultFilters);
+    expect(updateUrl).toHaveBeenLastCalledWith(defaultFilters);
+  });
+
+  it("le bouton de l'état vide (resetSignal) remet les champs et l'URL à zéro", () => {
+    urlFilters = urlAvecFiltres;
+    const onFilterChange = vi.fn();
+    const { rerender } = render(<Filters onFilterChange={onFilterChange} {...props} resetSignal={0} />);
+    expect(screen.getByLabelText('Rechercher une formation')).toHaveValue('xyz');
+
+    rerender(<Filters onFilterChange={onFilterChange} {...props} resetSignal={1} />);
+
+    expect(screen.getByLabelText('Rechercher une formation')).toHaveValue('');
+    expect(screen.getByRole('checkbox', { name: /Inclure les formations passées/ })).not.toBeChecked();
+    expect(onFilterChange).toHaveBeenLastCalledWith(defaultFilters);
+    expect(updateUrl).toHaveBeenLastCalledWith(defaultFilters);
   });
 });

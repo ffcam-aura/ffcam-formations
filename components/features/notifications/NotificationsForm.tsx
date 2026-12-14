@@ -175,6 +175,7 @@ export default function NotificationsForm({ initialDisciplines }: NotificationsF
             <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
             <Input
               placeholder="Rechercher une discipline..."
+              aria-label="Rechercher une discipline"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9"

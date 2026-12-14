@@ -3,7 +3,7 @@ import { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Page non trouvée',
-  description: 'La page que vous recherchez n&apos;existe pas ou a été déplacée.',
+  description: "La page que vous recherchez n'existe pas ou a été déplacée.",
   robots: {
     index: false,
     follow: false,

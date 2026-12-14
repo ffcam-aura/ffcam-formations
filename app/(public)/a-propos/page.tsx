@@ -1,6 +1,13 @@
 // app/a-propos/page.tsx
+import type { Metadata } from "next";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Github } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "À propos",
+  description: "Un service bénévole du Comité Régional FFCAM Auvergne-Rhône-Alpes : toutes les formations FFCAM au même endroit et des alertes par e-mail.",
+  alternates: { canonical: "/a-propos" },
+};
 
 export default function AboutPage() {
   return (

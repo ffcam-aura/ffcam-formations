@@ -53,20 +53,28 @@ Cordialement,`;
     }
   };
 
+  // Formation complète : disabled n'a aucun effet sur un lien, d'où un vrai bouton inactif
+  if (disabled) {
+    return (
+      <Button size="lg" className="w-full" disabled>
+        Formation complète
+      </Button>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <Button
         size="lg"
         className="w-full"
-        disabled={disabled}
         asChild
       >
         <a href={mailtoLink} onClick={handleMailtoClick}>
-          {disabled ? 'Formation complète' : "Demande d'inscription"}
-          {!disabled && <Mail className="w-4 h-4 ml-2" />}
+          Demande d&apos;inscription
+          <Mail className="w-4 h-4 ml-2" />
         </a>
       </Button>
-      {!disabled && showEmail && (
+      {showEmail && (
         <>
           <div className="flex items-center gap-2 p-3 bg-gray-50 rounded-lg">
             <span className="text-sm text-gray-700 flex-1">{email}</span>

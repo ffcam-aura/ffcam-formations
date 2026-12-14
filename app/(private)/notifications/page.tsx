@@ -6,8 +6,9 @@ import { logger } from '@/lib/logger';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Notifications | FFCAM Formations',
+  title: 'Notifications',
   description: 'Gérez vos préférences de notification pour les formations FFCAM',
+  robots: { index: false, follow: false },
 };
 
 export default async function NotificationsPage() {

@@ -20,7 +20,7 @@ function FormationRowComponent({ formation }: FormationRowProps) {
   const { startNavigation } = useNavigation();
 
   return (
-    <motion.li
+    <motion.div
       className="bg-white rounded-lg border border-gray-200 hover:border-primary-300 hover:shadow-md transition-all duration-200 overflow-hidden"
       whileHover={{ x: 4, transition: { duration: 0.2 } }}>
       <div className="p-4">
@@ -130,7 +130,7 @@ function FormationRowComponent({ formation }: FormationRowProps) {
           </div>
         </div>
       </div>
-    </motion.li>
+    </motion.div>
   );
 }
 
