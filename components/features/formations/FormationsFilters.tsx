@@ -16,6 +16,8 @@ type FiltersProps = {
   /** Régions (codes) de chaque organisateur, pour restreindre la liste aux comités choisis. */
   organisateurRegions?: Record<string, string[]>;
   showPastFormations: boolean;
+  /** Incrémenté par le bouton « Réinitialiser les filtres » de l'état vide : remet les champs et l'URL à zéro. */
+  resetSignal?: number;
 };
 
 export default function Filters({
@@ -27,6 +29,7 @@ export default function Filters({
   niveaux,
   organisateurRegions = {},
   showPastFormations,
+  resetSignal = 0,
 }: FiltersProps) {
   const { updateUrl, getFiltersFromUrl } = useUrlFilters();
   const urlFilters = getFiltersFromUrl();
@@ -100,8 +103,15 @@ export default function Filters({
     setStartDate("");
     setEndDate("");
     setShowAvailableOnly(false);
-    setShowPast(showPastFormations);
+    setShowPast(false);
   };
+
+  // L'état vide de la page n'a pas accès aux champs : il demande la même remise à zéro,
+  // qui repasse par l'effet ci-dessus (liste filtrée et URL).
+  useEffect(() => {
+    if (resetSignal) handleReset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
 
   return (
     <div className="border p-4 sm:p-6 rounded-lg shadow-lg bg-white mb-4 sm:mb-6">

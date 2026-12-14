@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next';
 import { getCachedFormations, getCachedDisciplines } from '@/lib/cachedFormations';
 import { generateFormationSlug } from '@/utils/slug';
 import { logger } from '@/lib/logger';
+import { isUpcomingFormation, latestSeenAt, utcToday } from '@/lib/formationVisibility';
 
 // force-dynamic : évite la dépendance DB au build. Les lectures passent par le
 // cache, donc DB touchée ~1×/jour (pas à chaque crawl).
@@ -30,12 +31,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'yearly',
       priority: 0.3,
     },
-    {
-      url: `${baseUrl}/notifications`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.6,
-    },
+    // /notifications est réservée aux comptes connectés : pas de place dans le sitemap
   ];
 
   try {
@@ -49,14 +45,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     }));
 
-    // Récupérer toutes les formations pour créer les URLs individuelles
+    // Liste déjà privée des formations retirées du site FFCAM (FormationRepository)
     const formations = await getCachedFormations();
 
-    // Filtrer les formations futures uniquement
-    const activeFormations = formations.filter(formation => {
-      const lastDate = formation.dates[formation.dates.length - 1];
-      return lastDate && new Date(lastDate) >= new Date();
-    });
+    // Formations à venir, même règle que la liste de l'accueil
+    const lastSync = latestSeenAt(formations);
+    const today = utcToday();
+    const activeFormations = formations.filter(formation => isUpcomingFormation(formation, lastSync, today));
 
     const formationPages: MetadataRoute.Sitemap = activeFormations.map(formation => ({
       url: `${baseUrl}/formation/${generateFormationSlug(formation)}`,

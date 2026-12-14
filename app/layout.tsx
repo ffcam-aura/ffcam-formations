@@ -94,7 +94,10 @@ export default function RootLayout({
             <div className="min-h-screen flex flex-col">
               <Navbar />
               <NavigationLoader />
-              {children}
+              {/* Cible du lien « Aller au contenu principal » de la barre de navigation, sur toutes les pages */}
+              <div id="main-content" tabIndex={-1} className="flex-grow flex flex-col focus:outline-none">
+                {children}
+              </div>
               <Analytics />
               <Footer />
               <Toaster />

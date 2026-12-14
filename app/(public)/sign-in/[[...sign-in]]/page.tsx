@@ -1,6 +1,13 @@
 import { SignIn } from '@clerk/nextjs';
 import Image from 'next/image';
 import Link from 'next/link';
+import type { Metadata } from 'next';
+
+// Page de compte : rien à indexer
+export const metadata: Metadata = {
+  title: 'Connexion',
+  robots: { index: false, follow: true },
+};
 
 export default function SignInPage() {
   return (

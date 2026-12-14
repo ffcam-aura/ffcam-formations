@@ -1,13 +1,37 @@
-// lib/formatFilters.ts
 import { Filters } from "@/hooks/userFormationsFilter";
 import { Formation } from "@/types/formation";
-import { parseISO, isAfter } from "date-fns";
-import { logger } from "@/lib/logger";
 import { filterFormationsByRegions } from "@/lib/regions";
 import { filterFormationsByNiveaux } from "@/lib/niveaux";
+import { formationDays, isUpcomingFormation, latestSeenAt, localToday } from "@/lib/formationVisibility";
+
+/**
+ * Filtre par période sur des jours calendaires AAAA-MM-JJ (comparables en chaînes) :
+ * aucun fuseau n'entre en jeu. Une borne seule suffit.
+ *
+ * Pour 80 % des formations, seules les bornes d'une plage continue sont stockées
+ * (« Du 17/03 au 19/03 »), et tout le site les affiche du premier au dernier jour :
+ * une formation correspond si cette étendue a au moins un jour dans la période.
+ */
+export function matchesDateRange(formation: Pick<Formation, 'dates'>, startDate: string, endDate: string): boolean {
+  if (!startDate && !endDate) return true;
+  const days = formationDays(formation);
+  if (days.length === 0) return false;
+  const first = days[0];
+  const last = days[days.length - 1];
+  return (!startDate || last >= startDate) && (!endDate || first <= endDate);
+}
+
+/** Options d'une liste déroulante, triées, en gardant la valeur choisie (venue de l'URL) même sans formation. */
+export function selectOptions(values: string[], selected: string): string[] {
+  const options = new Set(values.filter(Boolean));
+  if (selected) options.add(selected);
+  return Array.from(options).sort((a, b) => a.localeCompare(b, 'fr'));
+}
 
 export function formatFilters(formations: Formation[], filters: Filters): Formation[] {
-  const today = new Date();
+  // Jour du visiteur, et dernier sync lu sur la liste elle-même (même règle que le serveur)
+  const today = localToday();
+  const lastSync = latestSeenAt(formations);
 
   // Même fonction que pour les alertes : page et notifications filtrent pareil
   const parComiteEtNiveau = filterFormationsByNiveaux(
@@ -30,51 +54,16 @@ export function formatFilters(formations: Formation[], filters: Filters): Format
     // Filtrer par organisateur
     const matchesOrganisateur = filters.organisateur ? formation.organisateur === filters.organisateur : true;
 
-    // Filtrer par plage de dates
-    const isInDateRange =
-      filters.startDate && filters.endDate
-        ? formation.dates.some((date) => {
-            // Vérifier si la date existe et est valide
-            if (!date) return false;
-            
-            try {
-              const formationDate = parseISO(date);
-              const startDate = parseISO(filters.startDate);
-              const endDate = parseISO(filters.endDate);
-              
-              // Vérifier si les dates sont valides
-              if (isNaN(formationDate.getTime()) || 
-                  isNaN(startDate.getTime()) || 
-                  isNaN(endDate.getTime())) {
-                return false;
-              }
-              
-              return formationDate >= startDate && formationDate <= endDate;
-            } catch (error) {
-              logger.debug(`Erreur lors du parsing de la date: ${date}`, { error: error instanceof Error ? error.message : String(error) });
-              return false;
-            }
-          })
-        : true;
+    const isInDateRange = matchesDateRange(formation, filters.startDate, filters.endDate);
 
     // Filtrer par disponibilité des places
     const hasAvailablePlaces = filters.availableOnly
       ? formation.placesRestantes === null || formation.placesRestantes > 0
       : true;
 
-    // Filtrer les formations passées ou futures
-    const isFutureFormation = formation.dates.some((date) => {
-      if (!date) return false;
-      
-      try {
-        const formationDate = parseISO(date);
-        return !isNaN(formationDate.getTime()) && isAfter(formationDate, today);
-      } catch (error) {
-        logger.debug(`Erreur lors du parsing de la date: ${date}`, { error: error instanceof Error ? error.message : String(error) });
-        return false;
-      }
-    });
-    const shouldShowFormation = filters.showPastFormations ? true : isFutureFormation;
+    // Formations passées : seulement sur demande. Une formation sans date reconnue
+    // mais encore en ligne compte comme à venir (« Dates à confirmer »).
+    const shouldShowFormation = filters.showPastFormations || isUpcomingFormation(formation, lastSync, today);
 
     return (
       matchesSearchQuery &&
@@ -88,24 +77,25 @@ export function formatFilters(formations: Formation[], filters: Filters): Format
   });
 }
 
-// La fonction sortFormations reste inchangée
+/** Tri par premier jour ; les formations sans date reconnue vont en fin de liste dans les deux sens. */
+function compareByFirstDay(direction: 1 | -1) {
+  return (a: Formation, b: Formation) => {
+    const dayA = formationDays(a)[0];
+    const dayB = formationDays(b)[0];
+    if (!dayA || !dayB) return (dayA ? 0 : 1) - (dayB ? 0 : 1);
+    return dayA === dayB ? 0 : (dayA < dayB ? -direction : direction);
+  };
+}
+
 export function sortFormations(formations: Formation[], option: string): Formation[] {
   const sorted = [...formations];
 
   switch (option) {
     case 'date':
-      return sorted.sort((a, b) => {
-        const dateA = new Date(a.dates[0] || 0);
-        const dateB = new Date(b.dates[0] || 0);
-        return dateB.getTime() - dateA.getTime();
-      });
+      return sorted.sort(compareByFirstDay(-1));
 
     case 'date-asc':
-      return sorted.sort((a, b) => {
-        const dateA = new Date(a.dates[0] || 0);
-        const dateB = new Date(b.dates[0] || 0);
-        return dateA.getTime() - dateB.getTime();
-      });
+      return sorted.sort(compareByFirstDay(1));
 
     case 'publication-date':
       return sorted.sort((a, b) => {

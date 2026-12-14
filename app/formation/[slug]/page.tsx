@@ -3,7 +3,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { CalendarDays, MapPin, Users, Euro, User, Home, FileText, Clock } from 'lucide-react';
-import { getCachedFormations, findCachedFormation } from '@/lib/cachedFormations';
+import { getCachedFormations, findCachedFormation, getCachedLastSync } from '@/lib/cachedFormations';
 import { Formation } from '@/types/formation';
 import { extractReferenceFromSlug, getFormationUrl } from '@/utils/slug';
 import { FormationStructuredData, BreadcrumbStructuredData } from '@/components/seo/StructuredData';
@@ -15,6 +15,7 @@ import ObfuscatedInscriptionButton from '@/components/features/formations/Obfusc
 import Linkify from '@/components/ui/Linkify';
 import { formatDate, formatFullDateRange } from '@/utils/dateUtils';
 import { logger } from '@/lib/logger';
+import { formationDays, isWithdrawnFromFfcam, utcToday } from '@/lib/formationVisibility';
 
 // ISR : régénérée 1×/jour plutôt que rendue à chaque requête.
 export const revalidate = 86400;
@@ -40,6 +41,27 @@ const getFormation = cache(async (slug: string): Promise<Formation | null> => {
   }
 });
 
+const WITHDRAWN_MESSAGE = "Cette formation n'apparaît plus sur le site de la FFCAM";
+
+/**
+ * Formation à venir absente des dernières synchronisations : masquée de la liste,
+ * mais sa fiche reste accessible par lien direct. Sans date de sync, on ne présume rien.
+ */
+const isWithdrawn = cache(async (formation: Formation): Promise<boolean> => {
+  try {
+    return isWithdrawnFromFfcam(formation, await getCachedLastSync(), utcToday());
+  } catch (error) {
+    logger.warn('Date de dernière synchronisation indisponible pour la fiche', {
+      reference: formation.reference,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+});
+
+/** Jour JJ/MM/AAAA d'une date de formation, sans passer par le fuseau du serveur. */
+const shortDay = (day: string) => day.split('-').reverse().join('/');
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const formation = await getFormation(slug);
@@ -47,18 +69,26 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!formation) {
     return {
       title: 'Formation non trouvée',
-      description: 'Cette formation n&apos;existe pas ou n&apos;est plus disponible.',
+      description: "Cette formation n'existe pas ou n'est plus disponible.",
     };
   }
 
-  const startDate = formation.dates[0] ? new Date(formation.dates[0]).toLocaleDateString('fr-FR') : '';
-  const endDate = formation.dates[formation.dates.length - 1]
-    ? new Date(formation.dates[formation.dates.length - 1]).toLocaleDateString('fr-FR')
-    : startDate;
+  const days = formationDays(formation);
+  const period = days.length === 0
+    ? ''
+    : days[0] === days[days.length - 1]
+      ? ` le ${shortDay(days[0])}`
+      : ` du ${shortDay(days[0])} au ${shortDay(days[days.length - 1])}`;
+  const places = await isWithdrawn(formation)
+    ? `${WITHDRAWN_MESSAGE}.`
+    : formation.placesRestantes ? `${formation.placesRestantes} places disponibles.` : '';
 
   return {
     title: `${formation.titre} - ${formation.discipline}`,
-    description: `Formation ${formation.discipline} du ${startDate} au ${endDate} à ${formation.lieu}. ${formation.placesRestantes ? `${formation.placesRestantes} places disponibles.` : ''} Tarif: ${formation.tarif}€`,
+    description: [`Formation ${formation.discipline}${period} à ${formation.lieu}.`, places, `Tarif: ${formation.tarif}€`]
+      .filter(Boolean).join(' '),
+    // Une seule URL par fiche : le slug change quand la FFCAM modifie le titre ou le lieu
+    alternates: { canonical: getFormationUrl(formation) },
     openGraph: {
       title: formation.titre,
       description: `Formation ${formation.discipline} organisée par ${formation.organisateur}`,
@@ -68,7 +98,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     twitter: {
       card: 'summary_large_image',
       title: formation.titre,
-      description: `Formation ${formation.discipline} du ${startDate} au ${endDate}`,
+      description: `Formation ${formation.discipline}${period}`,
     },
   };
 }
@@ -80,6 +110,9 @@ export default async function FormationPage({ params }: PageProps) {
   if (!formation) {
     notFound();
   }
+
+  const withdrawn = await isWithdrawn(formation);
+  const isComplete = formation.placesRestantes === 0;
 
   const breadcrumbItems = [
     { name: 'Accueil', url: 'https://formations.ffcam-aura.fr' },
@@ -171,7 +204,9 @@ export default async function FormationPage({ params }: PageProps) {
                     <div>
                       <p className="text-sm text-gray-600">Dates</p>
                       <p className="font-medium">{formatFullDateRange(formation.dates)}</p>
-                      <p className="text-sm text-gray-500">{formation.dates.length} jour(s)</p>
+                      {formation.dates.length > 0 && (
+                        <p className="text-sm text-gray-500">{formation.dates.length} jour(s)</p>
+                      )}
                     </div>
                   </div>
 
@@ -188,9 +223,11 @@ export default async function FormationPage({ params }: PageProps) {
                     <div>
                       <p className="text-sm text-gray-600">Places</p>
                       <p className="font-medium">
-                        {formation.placesRestantes !== null
-                          ? `${formation.placesRestantes} / ${formation.nombreParticipants} places disponibles`
-                          : `${formation.nombreParticipants} participants max`}
+                        {withdrawn
+                          ? WITHDRAWN_MESSAGE
+                          : formation.placesRestantes !== null
+                            ? `${formation.placesRestantes} / ${formation.nombreParticipants} places disponibles`
+                            : `${formation.nombreParticipants} participants max`}
                       </p>
                     </div>
                   </div>
@@ -296,7 +333,9 @@ export default async function FormationPage({ params }: PageProps) {
                 <CardContent className="p-6 space-y-4">
                   <div className="text-center">
                     <p className="text-3xl font-bold text-gray-900">{formation.tarif}€</p>
-                    {formation.placesRestantes !== null && (
+                    {withdrawn ? (
+                      <p className="text-sm mt-1 text-amber-700">{WITHDRAWN_MESSAGE}</p>
+                    ) : formation.placesRestantes !== null && (
                       <p className={`text-sm mt-1 ${formation.placesRestantes > 0 ? 'text-green-600' : 'text-red-600'}`}>
                         {formation.placesRestantes > 0
                           ? `${formation.placesRestantes} places restantes`
@@ -309,21 +348,21 @@ export default async function FormationPage({ params }: PageProps) {
                     <ObfuscatedInscriptionButton
                       email={formation.emailContact}
                       formationTitle={formation.titre}
-                      disabled={formation.placesRestantes === 0}
+                      disabled={isComplete}
                     />
+                  ) : isComplete ? (
+                    // Un lien ne peut pas être désactivé : vrai bouton inactif, sans lien d'inscription
+                    <Button className="w-full" size="lg" disabled>
+                      Formation complète
+                    </Button>
                   ) : (
-                    <Button
-                      className="w-full"
-                      size="lg"
-                      disabled={formation.placesRestantes === 0}
-                      asChild
-                    >
+                    <Button className="w-full" size="lg" asChild>
                       <a
                         href={`https://www.ffcam.fr/les-formations.html`}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {formation.placesRestantes === 0 ? 'Formation complète' : 'Demande d\'inscription'}
+                        Demande d&apos;inscription
                       </a>
                     </Button>
                   )}
@@ -336,7 +375,7 @@ export default async function FormationPage({ params }: PageProps) {
               </Card>
 
               {/* Alerte si peu de places */}
-              {formation.placesRestantes !== null && formation.placesRestantes > 0 && formation.placesRestantes <= 3 && (
+              {!withdrawn && formation.placesRestantes !== null && formation.placesRestantes > 0 && formation.placesRestantes <= 3 && (
                 <Alert className="mt-4 border-orange-200 bg-orange-50">
                   <AlertDescription className="text-orange-800">
                     ⚠️ Attention : il ne reste que {formation.placesRestantes} place{formation.placesRestantes > 1 ? 's' : ''} !

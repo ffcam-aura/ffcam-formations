@@ -1,6 +1,13 @@
 import { SignUp } from '@clerk/nextjs';
 import Image from 'next/image';
 import Link from 'next/link';
+import type { Metadata } from 'next';
+
+// Page de compte : rien à indexer
+export const metadata: Metadata = {
+  title: 'Créer un compte',
+  robots: { index: false, follow: true },
+};
 
 export default function SignUpPage() {
   return (

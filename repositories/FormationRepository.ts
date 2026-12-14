@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { Formation } from "@/types/formation";
 import { Prisma } from "@prisma/client";
+import { isWithdrawnFromFfcam, latestSeenAt, utcToday } from "@/lib/formationVisibility";
 
 type RelationType = 'disciplines' | 'lieux' | 'types_hebergement';
 type CacheKey = 'disciplines' | 'lieux' | 'hebergements';
@@ -239,14 +240,24 @@ export class FormationRepository implements IFormationRepository {
         return this.mapFormationToDTO(formation);
     }
 
+    /**
+     * Liste publique (accueil, /api/formations, sitemap). Les formations à venir qui ont
+     * disparu du site FFCAM (last_seen_at antérieur de plus de 36 h au dernier sync)
+     * en sont masquées ; elles reviennent seules si la FFCAM les republie. La colonne
+     * status n'est jamais mise à jour, elle ne sert donc pas ici.
+     */
     async findAllFormations(): Promise<Formation[]> {
-        const formations = await prisma.formations.findMany({
+        const rows = await prisma.formations.findMany({
             where: { status: 'active' },
             include: this.formationInclude,
             orderBy: { last_seen_at: 'desc' }
         });
 
-        return formations.map(this.mapFormationToDTO);
+        const formations = rows.map((row) => this.mapFormationToDTO(row));
+        // Toutes les formations sont lues : le max de la liste est celui de la table.
+        const lastSync = latestSeenAt(formations);
+        const today = utcToday();
+        return formations.filter((formation) => !isWithdrawnFromFfcam(formation, lastSync, today));
     }
 
     async findAllDisciplines(): Promise<string[]> {

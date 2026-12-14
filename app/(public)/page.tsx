@@ -5,20 +5,26 @@ import { useFormations } from "@/hooks/useFormations";
 import Filters from "@/components/features/formations/FormationsFilters";
 import FormationList from "@/components/features/formations/FormationList";
 import { ClipLoader } from "react-spinners";
-import { useFormationFilters, defaultFilters } from "@/hooks/userFormationsFilter";
+import { useFormationFilters } from "@/hooks/userFormationsFilter";
 import { FormationsHeader } from "@/components/features/formations/FormationsHeader";
 import { FormationsToolbar } from "@/components/features/formations/FormationsToolbar";
 import { ErrorDisplay } from "@/components/ui/error-display";
 import { getRegionOptionsFromFormations, getOrganisateurRegions } from "@/lib/regions";
 import { getNiveauOptionsFromFormations } from "@/lib/niveaux";
 import { takeScrollPosition } from "@/lib/scrollMemory";
+import { DEFAULT_SORT_OPTION } from "@/lib/constants";
+import type { ViewMode } from "@/hooks/useUrlFilters";
+import { isUpcomingFormation, latestSeenAt, localToday } from "@/lib/formationVisibility";
+import { selectOptions } from "@/lib/formationFilter";
 
 export default function Home() {
   const { formations, lastSyncDate, loading, error, retry, retryCount } = useFormations();
   const [showIntro, setShowIntro] = useState(true);
-  const [sortOption, setSortOption] = useState('date-asc');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [sortOption, setSortOption] = useState(DEFAULT_SORT_OPTION);
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [loadingMessage, setLoadingMessage] = useState(0);
+  // Bouton de l'état vide : demande aux filtres de se remettre à zéro (champs et URL compris)
+  const [resetSignal, setResetSignal] = useState(0);
 
   const loadingMessages = [
     "Chargement des formations...",
@@ -37,18 +43,28 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [loading]);
 
+  const { filters, setFilters, filteredFormations } = useFormationFilters(formations, sortOption);
+
+  // Lieux et organisateurs proposés : ceux des formations affichables (à venir, ou toutes
+  // avec « formations passées »), sinon la plupart des choix mènent à une liste vide.
+  const visibleFormations = useMemo(() => {
+    if (filters.showPastFormations) return formations;
+    const lastSync = latestSeenAt(formations);
+    const today = localToday();
+    return formations.filter((f) => isUpcomingFormation(f, lastSync, today));
+  }, [formations, filters.showPastFormations]);
+
   const uniqueLocations = useMemo(
-    () => Array.from(new Set(formations.map((f) => f.lieu))),
-    [formations]
+    () => selectOptions(visibleFormations.map((f) => f.lieu), filters.location),
+    [visibleFormations, filters.location]
   );
   const uniqueDisciplines = useMemo(
     () => Array.from(new Set(formations.map((f) => f.discipline))),
     [formations]
   );
   const uniqueOrganisateurs = useMemo(
-    () => Array.from(new Set(formations.map((f) => f.organisateur)))
-      .sort((a, b) => a.localeCompare(b, 'fr')),
-    [formations]
+    () => selectOptions(visibleFormations.map((f) => f.organisateur), filters.organisateur),
+    [visibleFormations, filters.organisateur]
   );
 
   const comiteOptions = useMemo(
@@ -63,8 +79,6 @@ export default function Home() {
     () => getOrganisateurRegions(formations),
     [formations]
   );
-
-  const { filters, setFilters, filteredFormations } = useFormationFilters(formations, sortOption);
 
   // Retour d'une fiche : rétablit la position de la liste une fois affichée. Deux frames
   // d'attente laissent FormationsFilters appliquer les filtres de l'URL avant le défilement.
@@ -101,7 +115,7 @@ export default function Home() {
   }
 
   return (
-    <main id="main-content" className="flex-grow container mx-auto p-8">
+    <main className="flex-grow container mx-auto p-8">
       <FormationsHeader
         data-testid="formations-header"
         showIntro={showIntro}
@@ -119,6 +133,7 @@ export default function Home() {
         niveaux={niveauOptions}
         organisateurRegions={organisateurRegions}
         showPastFormations={filters.showPastFormations}
+        resetSignal={resetSignal}
       />
 
       <FormationsToolbar 
@@ -145,7 +160,8 @@ export default function Home() {
               Aucune formation ne correspond à vos critères de recherche actuels.
             </p>
             <button
-              onClick={() => setFilters(defaultFilters)}
+              type="button"
+              onClick={() => setResetSignal((n) => n + 1)}
               className="text-blue-600 hover:text-blue-500 font-medium"
             >
               Réinitialiser les filtres

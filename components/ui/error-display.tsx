@@ -35,7 +35,7 @@ export function ErrorDisplay({ error, onRetry, retryCount = 0, isRetrying = fals
       case 'server':
         return "Erreur du serveur";
       default:
-        return "Une erreur s&apos;est produite";
+        return "Une erreur s'est produite";
     }
   };
 

@@ -7,3 +7,5 @@ export const sortOptions = [
     { value: 'title', label: 'Titre (A-Z)' },
     { value: 'location', label: 'Lieu (A-Z)' }
   ];
+
+export const DEFAULT_SORT_OPTION = 'date-asc';
