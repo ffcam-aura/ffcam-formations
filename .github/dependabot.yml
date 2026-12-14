@@ -5,7 +5,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    # Les majeures arrivent une par une hors groupes : avec 5, quelques majeures
+    # en attente suffisaient à bloquer toutes les autres mises à jour.
+    open-pull-requests-limit: 10
     # Même délai que minimumReleaseAge (pnpm-workspace.yaml). Ne s'applique pas
     # aux mises à jour de sécurité.
     cooldown:
@@ -19,6 +21,12 @@ updates:
       # la majeure que cheerio embarque, pas la dernière publiée.
       - dependency-name: "domhandler"
         update-types: ["version-update:semver-major"]
+      # Tailwind 4 (config CSS, nouveau plugin PostCSS) et tailwind-merge 3, qui
+      # l'exige, sont une migration à planifier, pas une mise à jour de routine.
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tailwind-merge"
+        update-types: ["version-update:semver-major"]
     groups:
       # Un seul PR par lot pour limiter la charge de revue. Les majeures sont
       # exclues des groupes : mélangées, elles donnent un PR trop gros pour être
@@ -31,9 +39,9 @@ updates:
         applies-to: version-updates
         dependency-type: development
         update-types: [minor, patch]
-      security:
-        applies-to: security-updates
-        patterns: ["*"]
+      # Pas de groupe pour les mises à jour de sécurité : regroupées, un correctif
+      # simple (next 15.5.29) restait bloqué derrière une majeure en échec
+      # (vitest 4), ou derrière une PR du groupe déjà ouverte.
 
   - package-ecosystem: github-actions
     directory: "/"
