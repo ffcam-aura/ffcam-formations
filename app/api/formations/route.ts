@@ -69,7 +69,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       { 
         error: 'INTERNAL_SERVER_ERROR',
-        message: 'Une erreur inattendue s&apos;est produite. Veuillez réessayer plus tard.',
+        message: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard.",
         details: process.env.NODE_ENV === 'development' ? err?.message : undefined
       }, 
       { status: 500 }

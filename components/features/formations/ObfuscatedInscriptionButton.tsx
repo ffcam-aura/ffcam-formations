@@ -8,12 +8,15 @@ interface ObfuscatedInscriptionButtonProps {
   email: string;
   formationTitle: string;
   disabled?: boolean;
+  /** Libellé du bouton inactif */
+  disabledLabel?: string;
 }
 
 export default function ObfuscatedInscriptionButton({
   email,
   formationTitle,
-  disabled = false
+  disabled = false,
+  disabledLabel = 'Formation complète'
 }: ObfuscatedInscriptionButtonProps) {
   const [copied, setCopied] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
@@ -53,11 +56,11 @@ Cordialement,`;
     }
   };
 
-  // Formation complète : disabled n'a aucun effet sur un lien, d'où un vrai bouton inactif
+  // Formation complète ou retirée : disabled n'a aucun effet sur un lien, d'où un vrai bouton inactif
   if (disabled) {
     return (
       <Button size="lg" className="w-full" disabled>
-        Formation complète
+        {disabledLabel}
       </Button>
     );
   }

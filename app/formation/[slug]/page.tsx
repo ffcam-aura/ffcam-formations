@@ -113,6 +113,9 @@ export default async function FormationPage({ params }: PageProps) {
 
   const withdrawn = await isWithdrawn(formation);
   const isComplete = formation.placesRestantes === 0;
+  // Complète ou retirée du site FFCAM : aucune demande d'inscription possible
+  const inscriptionClosed = isComplete || withdrawn;
+  const closedLabel = withdrawn ? 'Inscription indisponible' : 'Formation complète';
 
   const breadcrumbItems = [
     { name: 'Accueil', url: 'https://formations.ffcam-aura.fr' },
@@ -141,7 +144,7 @@ export default async function FormationPage({ params }: PageProps) {
 
   return (
     <>
-      <FormationStructuredData formation={formation} />
+      <FormationStructuredData formation={formation} withdrawn={withdrawn} />
       <BreadcrumbStructuredData items={breadcrumbItems} />
 
       <main className="container mx-auto px-4 py-8">
@@ -348,12 +351,13 @@ export default async function FormationPage({ params }: PageProps) {
                     <ObfuscatedInscriptionButton
                       email={formation.emailContact}
                       formationTitle={formation.titre}
-                      disabled={isComplete}
+                      disabled={inscriptionClosed}
+                      disabledLabel={closedLabel}
                     />
-                  ) : isComplete ? (
+                  ) : inscriptionClosed ? (
                     // Un lien ne peut pas être désactivé : vrai bouton inactif, sans lien d'inscription
                     <Button className="w-full" size="lg" disabled>
-                      Formation complète
+                      {closedLabel}
                     </Button>
                   ) : (
                     <Button className="w-full" size="lg" asChild>

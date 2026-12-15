@@ -74,6 +74,20 @@ describe('Fiche formation', () => {
     expect(screen.queryByText(AVERTISSEMENT)).not.toBeInTheDocument()
   })
 
+  it("formation retirée : pas de demande d'inscription, bouton inactif", async () => {
+    await afficher(retiree)
+
+    expect(screen.getByRole('button', { name: 'Inscription indisponible' })).toBeDisabled()
+    expect(screen.queryByRole('link', { name: /inscription/i })).not.toBeInTheDocument()
+  })
+
+  it('formation retirée sans e-mail : pas de lien vers la FFCAM non plus', async () => {
+    await afficher({ ...retiree, emailContact: null })
+
+    expect(screen.getByRole('button', { name: 'Inscription indisponible' })).toBeDisabled()
+    expect(screen.queryByRole('link', { name: /inscri/i })).not.toBeInTheDocument()
+  })
+
   it('formation complète sans e-mail : bouton désactivé, sans lien', async () => {
     await afficher({ ...enLigne, emailContact: null, placesRestantes: 0 })
 

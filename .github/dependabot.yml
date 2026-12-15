@@ -32,6 +32,24 @@ updates:
       # quand ils accepteront la 10 (vérifier avec `npm view <plugin> peerDependencies`).
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
+      # Prisma 7 (client et CLI ensemble) change la génération du client et la
+      # configuration : une migration à planifier, pas une mise à jour de routine.
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/*"
+        update-types: ["version-update:semver-major"]
+      # Majeures d'interface sans correctif de sécurité attendu : à monter lors
+      # d'une refonte, avec une vérification visuelle.
+      - dependency-name: "framer-motion"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "lucide-react"
+        update-types: ["version-update:semver-major"]
+      # vite et son plugin React ne servent qu'aux tests (Vitest). vite 8 change
+      # la transformation JSX : à monter ensemble, avec Vitest.
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
     groups:
       # Un seul PR par lot pour limiter la charge de revue. Les majeures sont
       # exclues des groupes : mélangées, elles donnent un PR trop gros pour être
