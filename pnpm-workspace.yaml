@@ -16,8 +16,6 @@ overrides:
   # Correctifs de sécurité forcés sur des dépendances indirectes. Chacun dit
   # quand le retirer ; vérifier alors avec `pnpm why <paquet>` puis `pnpm audit`.
 
-  # next 15 embarque postcss 8.4.x : à retirer avec Next 16.5 (postcss >= 8.5.23).
-  "next>postcss": "^8.5.28"
   # brace-expansion est présent en trois lignes majeures (1.x via eslint 8,
   # 2.x, 5.x via @vitest/coverage-v8), chacune avec son correctif.
   # À revoir après ESLint 9 et Vitest 4.

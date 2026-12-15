@@ -1,5 +1,8 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
+// Ex-middleware.ts, renommé par Next 16. Le proxy tourne sur le runtime Node.js
+// (le middleware tournait en edge), ce que clerkMiddleware prend en charge.
+
 const isProtectedRoute = createRouteMatcher(['/notifications(.*)']);
 
 export default clerkMiddleware(async (auth, req) => {

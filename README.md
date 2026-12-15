@@ -109,7 +109,7 @@ Application web pour afficher et filtrer les formations du FFCAM (Fédération F
 
 | Catégorie | Technologies |
 |-----------|-------------|
-| **Framework** | Next.js 15, React 19, TypeScript |
+| **Framework** | Next.js 16, React 19, TypeScript |
 | **Base de données** | PostgreSQL (Neon) + Prisma ORM |
 | **Authentification** | Clerk |
 | **UI** | Tailwind CSS, Radix UI |

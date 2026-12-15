@@ -92,7 +92,7 @@ describe('GET /api/sync', () => {
     expect(SyncService.synchronize).toHaveBeenCalled();
     expect(SyncService.pingHealthcheck).toHaveBeenCalledWith(true, expect.stringMatching(/^✅/));
     expect(SyncService.sendPartialErrorReport).not.toHaveBeenCalled();
-    expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith('formations');
+    expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith('formations', { expire: 0 });
   });
 
   it('should send partial error report when sync has some errors', async () => {
