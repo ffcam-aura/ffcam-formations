@@ -1,4 +1,4 @@
-import {withSentryConfig} from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -29,12 +29,18 @@ project: "ffcam-formations-prod",
 silent: !process.env.CI,
 
 // Source maps et release seulement pour les builds Vercel (VERCEL=1) : un build
-// local ou de CI ne doit rien publier dans le projet Sentry de prod.
+// local ou de CI ne doit rien publier dans le projet Sentry de prod. Hors Vercel,
+// `upload: false` ne génère pas non plus de source maps. Sur Vercel, celles du
+// navigateur sont « hidden » et supprimées du build après l'envoi.
 sourcemaps: {
-  disable: !process.env.VERCEL,
+  upload: !!process.env.VERCEL,
 },
 release: {
   create: !!process.env.VERCEL,
+  // Le SDK 11 crée un deploy Sentry à chaque build Vercel, avec l'environnement
+  // production/preview au lieu de vercel-production/vercel-preview que portent
+  // les événements. Les SDK précédents n'en créaient pas : on garde ce comportement.
+  deploy: false,
 },
 
 // For all available options, see:
@@ -48,21 +54,15 @@ reactComponentAnnotation: {
 enabled: true,
 },
 
-// Route browser requests to Sentry through a Next.js rewrite to circumvent ad-blockers.
+// Route browser requests to Sentry through the app to circumvent ad-blockers.
 // This can increase your server load as well as your hosting bill.
-// Note: Check that the configured route will not match with your Next.js middleware, otherwise reporting of client-
-// side errors will fail.
+// Depuis le SDK 11, ces requêtes passent par le middleware : clerkMiddleware ne
+// protège que /notifications, il les laisse passer. Option dépréciée en 11.x
+// (remplacée par `tunnel: true` + serveTunnelIntegration()), toujours fonctionnelle.
 tunnelRoute: "/monitoring",
 
-// Hides source maps from generated client bundles
-hideSourceMaps: true,
-
 // Automatically tree-shake Sentry logger statements to reduce bundle size
-disableLogger: true,
-
-// Enables automatic instrumentation of Vercel Cron Monitors. (Does not yet work with App Router route handlers.)
-// See the following for more information:
-// https://docs.sentry.io/product/crons/
-// https://vercel.com/docs/cron-jobs
-automaticVercelMonitors: true,
+bundleSizeOptimizations: {
+  excludeDebugStatements: true,
+},
 });
