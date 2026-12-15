@@ -88,6 +88,13 @@ describe('StructuredData : disponibilité et recherche', () => {
     expect(availabilityOf(null)).toBeUndefined();
   });
 
+  it("omet la disponibilité d'une formation retirée du site FFCAM, même avec des places", () => {
+    const { container } = render(
+      <FormationStructuredData formation={{ ...baseFormation, placesRestantes: 8 }} withdrawn />
+    );
+    expect(readJsonLd(container)[0].offers.availability).toBeUndefined();
+  });
+
   it('la SearchAction cible le paramètre recherche lu par la page d’accueil', () => {
     const { container } = render(<WebSiteStructuredData />);
     const [site] = readJsonLd(container);

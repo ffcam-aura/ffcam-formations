@@ -99,8 +99,9 @@ function offerAvailability(placesRestantes: number | null | undefined): string |
   return placesRestantes > 0 ? "https://schema.org/InStock" : "https://schema.org/SoldOut";
 }
 
-export function FormationStructuredData({ formation }: { formation: Formation }) {
-  const availability = offerAvailability(formation.placesRestantes);
+export function FormationStructuredData({ formation, withdrawn = false }: { formation: Formation; withdrawn?: boolean }) {
+  // Retirée du site FFCAM : le nombre de places affiché n'est plus fiable, on ne déclare rien
+  const availability = withdrawn ? undefined : offerAvailability(formation.placesRestantes);
   const startDate = formation.dates[0] ? new Date(formation.dates[0]) : new Date();
   const endDate = formation.dates[formation.dates.length - 1] ? new Date(formation.dates[formation.dates.length - 1]) : startDate;
 

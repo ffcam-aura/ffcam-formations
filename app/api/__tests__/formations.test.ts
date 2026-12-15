@@ -51,4 +51,16 @@ describe('GET /api/formations', () => {
     const { emailContact, responsable, ...publicFields } = formation;
     expect(item).toEqual(publicFields);
   });
+
+  it("renvoie un message d'erreur lisible, sans entité HTML", async () => {
+    mockGetCachedFormations.mockRejectedValue(new Error('boom'));
+
+    const response = await GET(new Request('http://localhost/api/formations', {
+      headers: { 'x-forwarded-for': '203.0.113.11' },
+    }));
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.message).toBe("Une erreur inattendue s'est produite. Veuillez réessayer plus tard.");
+  });
 });
